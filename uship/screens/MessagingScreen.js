@@ -15,9 +15,26 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
 
-export default function MessagingScreen() {
+// Import new utilities and components
+import { formatTime, formatDate, isFutureDate } from '../utils/dateUtils';
+import MessageItem from '../components/MessageItem';
+import PickupTimeModal from '../components/PickupTimeModal';
+import { 
+  getUserConversations, 
+  getConversationMessages,
+  sendCompleteMessage,
+  updateMessageStatus,
+  markConversationAsRead
+} from '../services/messagingService';
+import { 
+  getOrdersBetweenUsers, 
+  updateOrdersPickupTime,
+  updateOrder,
+  resetOrderToUnfulfilled 
+} from '../services/orderService';
+
+export default function MessagingScreen({ onUnreadCountChange }) {
   const [conversations, setConversations] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -27,35 +44,20 @@ export default function MessagingScreen() {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   
   // Pickup time scheduling states
   const [showPickupTimeModal, setShowPickupTimeModal] = useState(false);
   const [ordersForConversation, setOrdersForConversation] = useState([]);
   const [selectedOrders, setSelectedOrders] = useState([]);
-  const [pickupTime, setPickupTime] = useState('');
   const [loadingOrders, setLoadingOrders] = useState(false);
   
-  // Date/time picker states
-  const [pickupDate, setPickupDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [showTimePicker, setShowTimePicker] = useState(false);
+  // Pickup date/time state
+  const [pickupDateTime, setPickupDateTime] = useState(new Date());
 
   // Negotiation response states
-  const [showNegotiationResponseModal, setShowNegotiationResponseModal] = useState(false);
   const [selectedNegotiation, setSelectedNegotiation] = useState(null);
-  const [responseType, setResponseType] = useState('accept'); // accept, decline, counter
-  const [showNegotiationResponseInChat, setShowNegotiationResponseInChat] = useState(false);
-  const [counterNegotiationData, setCounterNegotiationData] = useState({
-    pickupAddress: '',
-    destinationAddress: '',
-    proposedPrice: '',
-    pickupSuggestions: [],
-    destinationSuggestions: [],
-    showPickupSuggestions: false,
-    showDestinationSuggestions: false
-  });
-  const [negotiationPickupTimeout, setNegotiationPickupTimeout] = useState(null);
-  const [negotiationDestinationTimeout, setNegotiationDestinationTimeout] = useState(null);
+  const [responseType, setResponseType] = useState('accept');
 
   useEffect(() => {
     loadCurrentUser();
@@ -66,13 +68,6 @@ export default function MessagingScreen() {
       loadConversations();
     }
   }, [currentUser]);
-
-  useEffect(() => {
-    console.log('Pickup time modal visibility changed:', showPickupTimeModal);
-    if (showPickupTimeModal) {
-      console.log('Modal is now visible');
-    }
-  }, [showPickupTimeModal]);
 
   const loadCurrentUser = async () => {
     try {
@@ -87,84 +82,20 @@ export default function MessagingScreen() {
 
   const loadConversations = async () => {
     try {
-      console.log('Loading conversations for user:', currentUser);
-      console.log('Current user ID:', currentUser?.id);
+      const conversations = await getUserConversations(currentUser.id);
+      setConversations(conversations);
       
-      const { db } = await import('../config/firebase');
-      const { collection, getDocs } = await import('firebase/firestore');
-
-      // Get all conversations and filter in JavaScript to avoid composite index requirements
-      const conversationsRef = collection(db, 'conversations');
-      const querySnapshot = await getDocs(conversationsRef);
-      const allConversations = [];
+      // Calculate total unread count
+      const unreadCount = conversations.reduce((total, conv) => {
+        return total + (conv.unreadCount || 0);
+      }, 0);
+      setTotalUnreadCount(unreadCount);
       
-      querySnapshot.forEach((doc) => {
-        allConversations.push({
-          id: doc.id,
-          ...doc.data(),
-        });
-      });
-
-      console.log('All conversations from database:', allConversations);
-      console.log('Number of total conversations:', allConversations.length);
+      // Notify parent component about unread count change
+      if (onUnreadCountChange) {
+        onUnreadCountChange(unreadCount);
+      }
       
-      const convos = [];
-      allConversations.forEach((data) => {
-        console.log('Checking conversation:', {
-          id: data.id,
-          participant1Id: data.participant1Id,
-          participant2Id: data.participant2Id,
-          currentUserId: currentUser.id,
-          participant1Match: data.participant1Id === currentUser.id,
-          participant2Match: data.participant2Id === currentUser.id
-        });
-        
-        // Filter for conversations involving current user
-        if (data.participant1Id === currentUser.id || data.participant2Id === currentUser.id) {
-          console.log('✅ Including conversation:', data.id);
-          convos.push(data);
-        } else {
-          console.log('❌ Excluding conversation:', data.id);
-        }
-      });
-
-      console.log('Filtered conversations for current user:', convos);
-      console.log('Number of user conversations:', convos.length);
-
-      // Sort by last message time in JavaScript
-      convos.sort((a, b) => {
-        const dateA = a.lastMessageAt?.toDate ? a.lastMessageAt.toDate() : new Date(a.lastMessageAt || 0);
-        const dateB = b.lastMessageAt?.toDate ? b.lastMessageAt.toDate() : new Date(b.lastMessageAt || 0);
-        return dateB - dateA;
-      });
-
-      // Only keep one conversation per unique user (most recent one)
-      const uniqueConversations = [];
-      const seenUsers = new Set();
-      
-      convos.forEach((conversation) => {
-        const otherUserId = conversation.participant1Id === currentUser.id 
-          ? conversation.participant2Id 
-          : conversation.participant1Id;
-        
-        console.log('Processing conversation for unique check:', {
-          conversationId: conversation.id,
-          otherUserId: otherUserId,
-          alreadySeen: seenUsers.has(otherUserId)
-        });
-        
-        if (!seenUsers.has(otherUserId)) {
-          seenUsers.add(otherUserId);
-          uniqueConversations.push(conversation);
-          console.log('✅ Added unique conversation:', conversation.id);
-        } else {
-          console.log('❌ Skipped duplicate conversation:', conversation.id);
-        }
-      });
-
-      console.log('Unique conversations (one per user):', uniqueConversations);
-      console.log('Final conversation count:', uniqueConversations.length);
-      setConversations(uniqueConversations);
     } catch (error) {
       console.error('Error loading conversations:', error);
     }
@@ -172,53 +103,46 @@ export default function MessagingScreen() {
     setRefreshing(false);
   };
 
-  const loadConversationsSimple = async () => {
-    // This function is no longer needed since we simplified the main function
-    return loadConversations();
-  };
-
   const openChat = async (conversation) => {
     setSelectedConversation(conversation);
     setShowChatModal(true);
     setMessagesLoading(true);
+    
+    // Mark conversation as read if there are unread messages
+    if (conversation.unreadCount > 0) {
+      try {
+        // Update the conversation's unread count to 0
+        await markConversationAsRead(conversation.id, currentUser.id);
+        
+        // Update local state to reflect read status
+        setConversations(prev => 
+          prev.map(conv => 
+            conv.id === conversation.id 
+              ? { ...conv, unreadCount: 0 }
+              : conv
+          )
+        );
+        
+        // Update total unread count
+        setTotalUnreadCount(prev => Math.max(0, prev - conversation.unreadCount));
+        
+        // Notify parent component about unread count change
+        if (onUnreadCountChange) {
+          onUnreadCountChange(Math.max(0, totalUnreadCount - conversation.unreadCount));
+        }
+        
+      } catch (error) {
+        console.error('Error marking messages as read:', error);
+      }
+    }
+    
     await loadMessages(conversation.id);
   };
 
   const loadMessages = async (conversationId) => {
     try {
-      console.log('Loading messages for conversation:', conversationId);
-      
-      const { db } = await import('../config/firebase');
-      const { collection, query, where, getDocs } = await import('firebase/firestore');
-
-      const messagesRef = collection(db, 'messages');
-      const q = query(
-        messagesRef,
-        where('conversationId', '==', conversationId)
-      );
-
-      const querySnapshot = await getDocs(q);
-      const msgs = [];
-      
-      querySnapshot.forEach((doc) => {
-        msgs.push({
-          id: doc.id,
-          ...doc.data(),
-        });
-      });
-
-      console.log('Raw messages from database:', msgs);
-
-      // Sort by creation date in JavaScript instead of Firebase
-      msgs.sort((a, b) => {
-        const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
-        const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
-        return dateA - dateB;
-      });
-
-      console.log('Sorted messages:', msgs);
-      console.log('Current user ID for message rendering:', currentUser.id);
-      setMessages(msgs);
+      const messages = await getConversationMessages(conversationId);
+      setMessages(messages);
     } catch (error) {
       console.error('Error loading messages:', error);
     }
@@ -229,33 +153,18 @@ export default function MessagingScreen() {
     if (!newMessage.trim() || !selectedConversation) return;
 
     try {
-      const { db } = await import('../config/firebase');
-      const { collection, addDoc, doc, updateDoc } = await import('firebase/firestore');
-
-      // Add message to messages collection
       const messageData = {
         conversationId: selectedConversation.id,
         senderId: currentUser.id,
         senderName: currentUser.username,
         message: newMessage.trim(),
-        createdAt: new Date(),
       };
 
-      console.log('Sending message:', messageData);
-      await addDoc(collection(db, 'messages'), messageData);
-
-      // Update conversation's last message info
-      const conversationRef = doc(db, 'conversations', selectedConversation.id);
-      await updateDoc(conversationRef, {
-        lastMessage: newMessage.trim(),
-        lastMessageAt: new Date(),
-        lastMessageBy: currentUser.id,
-      });
+      await sendCompleteMessage(messageData, selectedConversation.id);
 
       setNewMessage('');
-      // Reload messages to show the new one
+      // Reload messages and conversations
       await loadMessages(selectedConversation.id);
-      // Reload conversations to update the preview
       loadConversations();
 
     } catch (error) {
@@ -267,55 +176,8 @@ export default function MessagingScreen() {
   const loadOrdersForConversation = async (conversation) => {
     setLoadingOrders(true);
     try {
-      const { db } = await import('../config/firebase');
-      const { collection, getDocs } = await import('firebase/firestore');
-
-      const ordersRef = collection(db, 'orders');
-      const querySnapshot = await getDocs(ordersRef);
-      const orders = [];
-      
-      // Get the other participant's ID
       const otherParticipant = getOtherParticipant(conversation);
-      const otherUserId = otherParticipant.id;
-      
-      querySnapshot.forEach((doc) => {
-        const orderData = doc.data();
-        
-        // Include orders where:
-        // 1. Current user created the order and other user accepted it, OR
-        // 2. Other user created the order and current user accepted it
-        const isMyOrderAcceptedByOther = orderData.userId === currentUser.id && 
-                                        orderData.acceptedBy && 
-                                        orderData.acceptedBy.driverId === otherUserId;
-        
-        const isOtherOrderAcceptedByMe = orderData.userId === otherUserId && 
-                                        orderData.acceptedBy && 
-                                        orderData.acceptedBy.driverId === currentUser.id;
-        
-        if (isMyOrderAcceptedByOther || isOtherOrderAcceptedByMe) {
-          orders.push({
-            id: doc.id,
-            ...orderData,
-          });
-        }
-      });
-
-      // Sort by deadline then by creation date
-      orders.sort((a, b) => {
-        if (a.deadline && !b.deadline) return -1;
-        if (!a.deadline && b.deadline) return 1;
-        
-        if (a.deadline && b.deadline) {
-          const deadlineA = new Date(a.deadline);
-          const deadlineB = new Date(b.deadline);
-          return deadlineA - deadlineB;
-        }
-        
-        const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
-        const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
-        return dateB - dateA;
-      });
-
+      const orders = await getOrdersBetweenUsers(currentUser.id, otherParticipant.id);
       setOrdersForConversation(orders);
     } catch (error) {
       console.error('Error loading orders for conversation:', error);
@@ -325,23 +187,17 @@ export default function MessagingScreen() {
   };
 
   const openPickupTimeModal = () => {
-    console.log('Opening pickup time scheduler...');
-    console.log('Selected conversation:', selectedConversation);
-    
     if (selectedConversation) {
       // Reset state when opening scheduler
       setSelectedOrders([]);
-      setPickupTime('');
       setOrdersForConversation([]);
       setLoadingOrders(false);
-      setPickupDate(new Date());
-      setShowDatePicker(false);
-      setShowTimePicker(false);
+      setPickupDateTime(new Date());
       
       // Close chat modal first, then show pickup modal
       setShowChatModal(false);
       
-      // Show pickup modal after a brief delay to ensure chat modal is closed
+      // Show pickup modal after a brief delay
       setTimeout(() => {
         setShowPickupTimeModal(true);
         loadOrdersForConversation(selectedConversation);
@@ -375,65 +231,39 @@ export default function MessagingScreen() {
       return;
     }
 
-    // Check if pickup time is in the future
-    const now = new Date();
-    if (pickupDate <= now) {
+    if (!isFutureDate(pickupDateTime)) {
       Alert.alert('Error', 'Pickup time must be in the future');
       return;
     }
 
     try {
-      const { db } = await import('../config/firebase');
-      const { doc, updateDoc, collection, addDoc } = await import('firebase/firestore');
-
-      // Update selected orders with pickup time
-      const updatePromises = selectedOrders.map(orderId => {
-        const orderRef = doc(db, 'orders', orderId);
-        return updateDoc(orderRef, {
-          actualPickupTime: pickupDate.toISOString(),
-          pickupTimeSetBy: currentUser.id,
-          pickupTimeSetAt: new Date(),
-          updatedAt: new Date()
-        });
-      });
-
-      await Promise.all(updatePromises);
+      // Update orders with pickup time
+      await updateOrdersPickupTime(selectedOrders, pickupDateTime, currentUser.id);
 
       // Send message about the scheduled pickup time
       const orderText = selectedOrders.length === 1 ? 'order' : 'orders';
-      const messageText = `📅 Pickup time scheduled for ${selectedOrders.length} ${orderText}: ${pickupDate.toLocaleDateString()} at ${pickupDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`;
+      const messageText = `📅 Pickup time scheduled for ${selectedOrders.length} ${orderText}: ${pickupDateTime.toLocaleDateString()} at ${pickupDateTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`;
       
       const messageData = {
         conversationId: selectedConversation.id,
         senderId: currentUser.id,
         senderName: currentUser.username,
         message: messageText,
-        createdAt: new Date(),
       };
 
-      await addDoc(collection(db, 'messages'), messageData);
-
-      // Update conversation's last message info
-      const conversationRef = doc(db, 'conversations', selectedConversation.id);
-      await updateDoc(conversationRef, {
-        lastMessage: messageText,
-        lastMessageAt: new Date(),
-        lastMessageBy: currentUser.id,
-      });
+      await sendCompleteMessage(messageData, selectedConversation.id);
 
       Alert.alert('Success', 'Pickup time scheduled successfully!');
       
       // Reset and close modal
       setSelectedOrders([]);
-      setPickupTime('');
-      setPickupDate(new Date());
+      setPickupDateTime(new Date());
       setShowPickupTimeModal(false);
       
       // Reload messages and reopen chat
       await loadMessages(selectedConversation.id);
       loadConversations();
       
-      // Reopen chat modal
       setTimeout(() => {
         setShowChatModal(true);
       }, 100);
@@ -441,6 +271,81 @@ export default function MessagingScreen() {
     } catch (error) {
       console.error('Error scheduling pickup time:', error);
       Alert.alert('Error', 'Failed to schedule pickup time');
+    }
+  };
+
+  const handleAcceptNegotiation = (message) => {
+    setSelectedNegotiation(message);
+    setResponseType('accept');
+    submitNegotiationResponse();
+  };
+
+  const handleRejectNegotiation = (message) => {
+    setSelectedNegotiation(message);
+    setResponseType('reject');
+    submitNegotiationResponse();
+  };
+
+  const submitNegotiationResponse = async () => {
+    if (!selectedNegotiation) return;
+
+    try {
+      let responseMessage = '';
+
+      if (responseType === 'accept') {
+        // Accept the negotiation - update order
+        responseMessage = `✅ I accept your offer for Order #${selectedNegotiation.negotiationData.orderId.slice(-6)}!`;
+        
+        // Update the order with the negotiated terms
+        await updateOrder(selectedNegotiation.negotiationData.orderId, {
+          pickupAddress: selectedNegotiation.negotiationData.pickupAddress,
+          destinationAddress: selectedNegotiation.negotiationData.destinationAddress,
+          bidPrice: selectedNegotiation.negotiationData.proposedPrice,
+          accepted: 'yes',
+          acceptedBy: selectedNegotiation.negotiationData.driverInfo,
+          acceptedAt: new Date(),
+          status: 'accepted'
+        });
+
+      } else if (responseType === 'reject') {
+        // Reject the negotiation - make order unfulfilled and available again
+        responseMessage = `❌ I reject your offer for Order #${selectedNegotiation.negotiationData.orderId.slice(-6)}. The order is now available for other drivers.`;
+        
+        // Reset the order to unfulfilled state
+        await resetOrderToUnfulfilled(selectedNegotiation.negotiationData.orderId);
+      }
+
+      // Send response message
+      const messageData = {
+        conversationId: selectedConversation.id,
+        senderId: currentUser.id,
+        senderName: currentUser.username,
+        message: responseMessage,
+        messageType: 'negotiation_response',
+        negotiationData: {
+          orderId: selectedNegotiation.negotiationData.orderId,
+          originalNegotiation: selectedNegotiation.negotiationData,
+          response: responseType,
+          status: responseType
+        }
+      };
+
+      await sendCompleteMessage(messageData, selectedConversation.id);
+
+      // Update the original negotiation message status
+      await updateMessageStatus(selectedNegotiation.id, responseType);
+
+      Alert.alert('Success', 'Your response has been sent!');
+      
+      setSelectedNegotiation(null);
+      
+      // Reload messages and conversations
+      await loadMessages(selectedConversation.id);
+      loadConversations();
+
+    } catch (error) {
+      console.error('Error submitting negotiation response:', error);
+      Alert.alert('Error', 'Failed to send response');
     }
   };
 
@@ -458,26 +363,6 @@ export default function MessagingScreen() {
         };
   };
 
-  const formatTime = (date) => {
-    if (!date) return '';
-    const d = date.toDate ? date.toDate() : new Date(date);
-    return d.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-  };
-
-  const formatDate = (date) => {
-    if (!date) return '';
-    const d = date.toDate ? date.toDate() : new Date(date);
-    const now = new Date();
-    const today = now.toDateString();
-    const messageDate = d.toDateString();
-    
-    if (messageDate === today) {
-      return formatTime(date);
-    } else {
-      return d.toLocaleDateString();
-    }
-  };
-
   const onRefresh = () => {
     setRefreshing(true);
     loadConversations();
@@ -486,27 +371,46 @@ export default function MessagingScreen() {
   const renderConversationItem = ({ item: conversation }) => {
     const otherParticipant = getOtherParticipant(conversation);
     const isLastMessageMine = conversation.lastMessageBy === currentUser.id;
+    const hasUnread = conversation.unreadCount > 0;
     
     return (
       <TouchableOpacity
-        style={styles.conversationCard}
+        style={[
+          styles.conversationCard,
+          hasUnread && styles.unreadConversationCard
+        ]}
         onPress={() => openChat(conversation)}
       >
         <View style={styles.avatarContainer}>
-          <View style={styles.avatar}>
+          <View style={[styles.avatar, hasUnread && styles.unreadAvatar]}>
             <Text style={styles.avatarText}>
               {otherParticipant.name ? otherParticipant.name.charAt(0).toUpperCase() : '?'}
             </Text>
           </View>
+          {hasUnread && (
+            <View style={styles.unreadDot}>
+              <Text style={styles.unreadCount}>
+                {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
+              </Text>
+            </View>
+          )}
         </View>
         
         <View style={styles.conversationContent}>
           <View style={styles.conversationHeader}>
-            <Text style={styles.participantName}>{otherParticipant.name}</Text>
+            <Text style={[
+              styles.participantName,
+              hasUnread && styles.unreadParticipantName
+            ]}>
+              {otherParticipant.name}
+            </Text>
             <Text style={styles.timeText}>{formatDate(conversation.lastMessageAt)}</Text>
           </View>
           
-          <Text style={styles.lastMessage} numberOfLines={1}>
+          <Text style={[
+            styles.lastMessage,
+            hasUnread && styles.unreadLastMessage
+          ]} numberOfLines={1}>
             {conversation.lastMessage ? 
               `${isLastMessageMine ? 'You: ' : ''}${conversation.lastMessage}` : 
               'No messages yet'
@@ -525,369 +429,16 @@ export default function MessagingScreen() {
 
   const renderMessageItem = ({ item: message }) => {
     const isMyMessage = message.senderId === currentUser.id;
-    const isSystemMessage = message.senderId === 'system';
-    const isNegotiationMessage = message.messageType === 'negotiation';
-    const isNegotiationResponse = message.messageType === 'negotiation_response';
     
-    // System messages appear in the center
-    if (isSystemMessage) {
-      return (
-        <View style={styles.systemMessageContainer}>
-          <View style={styles.systemMessageBubble}>
-            <Text style={styles.systemMessageText}>
-              {message.message}
-            </Text>
-            <Text style={styles.systemMessageTime}>
-              {formatTime(message.createdAt)}
-            </Text>
-          </View>
-        </View>
-      );
-    }
-
-    // Negotiation messages need special handling
-    if (isNegotiationMessage) {
-      // Only show response buttons for ORIGINAL negotiations (not responses) that are pending and not sent by current user
-      const canRespond = !isMyMessage && 
-                        message.messageType === 'negotiation' && // Only original negotiations, not responses
-                        message.negotiationData && 
-                        message.negotiationData.status === 'pending';
-      
-      return (
-        <View style={[
-          styles.messageContainer,
-          isMyMessage ? styles.myMessageContainer : styles.theirMessageContainer
-        ]}>
-          <View style={[
-            styles.messageBubble,
-            styles.negotiationBubble,
-            isMyMessage ? styles.myNegotiationBubble : styles.theirNegotiationBubble
-          ]}>
-            {!isMyMessage && (
-              <Text style={styles.senderName}>{message.senderName}</Text>
-            )}
-            <Text style={[
-              styles.messageText,
-              isMyMessage ? styles.myMessageText : styles.theirMessageText
-            ]}>
-              {message.message}
-            </Text>
-            
-            {/* Show response buttons ONLY for pending original negotiations received by current user */}
-            {canRespond && (
-              <View style={styles.negotiationActions}>
-                <TouchableOpacity
-                  style={styles.acceptNegotiationButton}
-                  onPress={() => {
-                    setSelectedNegotiation(message);
-                    setResponseType('accept');
-                    submitNegotiationResponse();
-                  }}
-                >
-                  <Text style={styles.acceptNegotiationButtonText}>✅ Accept</Text>
-                </TouchableOpacity>
-                
-                <TouchableOpacity
-                  style={styles.rejectNegotiationButton}
-                  onPress={() => {
-                    setSelectedNegotiation(message);
-                    setResponseType('reject');
-                    submitNegotiationResponse();
-                  }}
-                >
-                  <Text style={styles.rejectNegotiationButtonText}>❌ Reject</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* Show status for completed negotiations */}
-            {message.negotiationData && message.negotiationData.status !== 'pending' && (
-              <View style={styles.negotiationStatus}>
-                <Text style={[
-                  styles.negotiationStatusText,
-                  {
-                    color: message.negotiationData.status === 'accept' ? '#28a745' :
-                          message.negotiationData.status === 'reject' ? '#dc3545' : '#007AFF'
-                  }
-                ]}>
-                  {message.negotiationData.status === 'accept' ? '✅ Accepted' :
-                   message.negotiationData.status === 'reject' ? '❌ Rejected' : '💼 Countered'}
-                </Text>
-              </View>
-            )}
-            
-            <Text style={[
-              styles.messageTime,
-              isMyMessage ? styles.myMessageTime : styles.theirMessageTime
-            ]}>
-              {formatTime(message.createdAt)}
-            </Text>
-          </View>
-        </View>
-      );
-    }
-    
-    // Regular messages (existing code)
     return (
-      <View style={[
-        styles.messageContainer,
-        isMyMessage ? styles.myMessageContainer : styles.theirMessageContainer
-      ]}>
-        <View style={[
-          styles.messageBubble,
-          isMyMessage ? styles.myMessageBubble : styles.theirMessageBubble
-        ]}>
-          {!isMyMessage && (
-            <Text style={styles.senderName}>{message.senderName}</Text>
-          )}
-          <Text style={[
-            styles.messageText,
-            isMyMessage ? styles.myMessageText : styles.theirMessageText
-          ]}>
-            {message.message}
-          </Text>
-          <Text style={[
-            styles.messageTime,
-            isMyMessage ? styles.myMessageTime : styles.theirMessageTime
-          ]}>
-            {formatTime(message.createdAt)}
-          </Text>
-        </View>
-      </View>
+      <MessageItem
+        message={message}
+        isMyMessage={isMyMessage}
+        currentUser={currentUser}
+        onAcceptNegotiation={handleAcceptNegotiation}
+        onRejectNegotiation={handleRejectNegotiation}
+      />
     );
-  };
-
-  // Address search functionality for negotiations - using Google Places API
-  const searchAddressForNegotiation = async (query) => {
-    if (query.length < 3) return [];
-    
-    // Google Places API key
-    const GOOGLE_PLACES_API_KEY = 'REDACTED';
-    
-    try {
-      // Use Google Places Autocomplete API
-      const autocompleteUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:us&types=address&key=${GOOGLE_PLACES_API_KEY}`;
-      
-      const autocompleteResponse = await fetch(autocompleteUrl);
-      const autocompleteData = await autocompleteResponse.json();
-      
-      if (autocompleteData.status === 'OK' && autocompleteData.predictions) {
-        // Get detailed information for each prediction to get coordinates
-        const detailedSuggestions = await Promise.all(
-          autocompleteData.predictions.slice(0, 5).map(async (prediction) => {
-            try {
-              const detailUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${prediction.place_id}&fields=geometry,formatted_address&key=${GOOGLE_PLACES_API_KEY}`;
-              const detailResponse = await fetch(detailUrl);
-              const detailData = await detailResponse.json();
-              
-              if (detailData.status === 'OK' && detailData.result && detailData.result.geometry) {
-                return {
-                  display_name: prediction.description,
-                  lat: detailData.result.geometry.location.lat,
-                  lon: detailData.result.geometry.location.lng,
-                  place_id: prediction.place_id,
-                  formatted_address: detailData.result.formatted_address
-                };
-              }
-              return null;
-            } catch (error) {
-              console.error('Error getting place details for:', prediction.place_id, error);
-              return null;
-            }
-          })
-        );
-        
-        const validSuggestions = detailedSuggestions.filter(s => s !== null);
-        return validSuggestions;
-      } else if (autocompleteData.status === 'ZERO_RESULTS') {
-        return [];
-      } else {
-        console.error('Google Places API error:', autocompleteData.status, autocompleteData.error_message);
-        return [];
-      }
-    } catch (error) {
-      console.error('Google Places API error:', error);
-      return [];
-    }
-  };
-
-  const handleNegotiationPickupChange = async (text) => {
-    setCounterNegotiationData(prev => ({ ...prev, pickupAddress: text }));
-    
-    // Clear previous timeout
-    if (negotiationPickupTimeout) {
-      clearTimeout(negotiationPickupTimeout);
-    }
-    
-    if (text.length >= 3) {
-      const timeout = setTimeout(async () => {
-        const suggestions = await searchAddressForNegotiation(text);
-        setCounterNegotiationData(prev => ({ 
-          ...prev, 
-          pickupSuggestions: suggestions,
-          showPickupSuggestions: true 
-        }));
-      }, 500);
-      
-      setNegotiationPickupTimeout(timeout);
-    } else {
-      setCounterNegotiationData(prev => ({ 
-        ...prev, 
-        showPickupSuggestions: false 
-      }));
-    }
-  };
-
-  const handleNegotiationDestinationChange = async (text) => {
-    setCounterNegotiationData(prev => ({ ...prev, destinationAddress: text }));
-    
-    // Clear previous timeout
-    if (negotiationDestinationTimeout) {
-      clearTimeout(negotiationDestinationTimeout);
-    }
-    
-    if (text.length >= 3) {
-      const timeout = setTimeout(async () => {
-        const suggestions = await searchAddressForNegotiation(text);
-        setCounterNegotiationData(prev => ({ 
-          ...prev, 
-          destinationSuggestions: suggestions,
-          showDestinationSuggestions: true 
-        }));
-      }, 500);
-      
-      setNegotiationDestinationTimeout(timeout);
-    } else {
-      setCounterNegotiationData(prev => ({ 
-        ...prev, 
-        showDestinationSuggestions: false 
-      }));
-    }
-  };
-
-  const selectNegotiationPickupAddress = (suggestion) => {
-    setCounterNegotiationData(prev => ({
-      ...prev,
-      pickupAddress: suggestion.display_name,
-      showPickupSuggestions: false
-    }));
-  };
-
-  const selectNegotiationDestinationAddress = (suggestion) => {
-    setCounterNegotiationData(prev => ({
-      ...prev,
-      destinationAddress: suggestion.display_name,
-      showDestinationSuggestions: false
-    }));
-  };
-
-  const openNegotiationResponseModal = (message) => {
-    setSelectedNegotiation(message);
-    setResponseType('accept');
-    setCounterNegotiationData({
-      pickupAddress: message.negotiationData.pickupAddress,
-      destinationAddress: message.negotiationData.destinationAddress,
-      proposedPrice: message.negotiationData.proposedPrice.toString(),
-      pickupSuggestions: [],
-      destinationSuggestions: [],
-      showPickupSuggestions: false,
-      showDestinationSuggestions: false
-    });
-    
-    // Show negotiation response interface within the chat
-    setShowNegotiationResponseInChat(true);
-  };
-
-  const submitNegotiationResponse = async () => {
-    if (!selectedNegotiation) return;
-
-    try {
-      const { db } = await import('../config/firebase');
-      const { collection, addDoc, doc, updateDoc } = await import('firebase/firestore');
-
-      let responseMessage = '';
-      let updateOrder = false;
-
-      if (responseType === 'accept') {
-        // Accept the negotiation - update order
-        updateOrder = true;
-        responseMessage = `✅ I accept your offer for Order #${selectedNegotiation.negotiationData.orderId.slice(-6)}!`;
-        
-        // Update the order with the negotiated terms
-        const orderRef = doc(db, 'orders', selectedNegotiation.negotiationData.orderId);
-        await updateDoc(orderRef, {
-          pickupAddress: selectedNegotiation.negotiationData.pickupAddress,
-          destinationAddress: selectedNegotiation.negotiationData.destinationAddress,
-          bidPrice: selectedNegotiation.negotiationData.proposedPrice,
-          accepted: 'yes',
-          acceptedBy: selectedNegotiation.negotiationData.driverInfo,
-          acceptedAt: new Date(),
-          status: 'accepted',
-          updatedAt: new Date()
-        });
-
-      } else if (responseType === 'reject') {
-        // Reject the negotiation - make order unfulfilled and available again
-        responseMessage = `❌ I reject your offer for Order #${selectedNegotiation.negotiationData.orderId.slice(-6)}. The order is now available for other drivers.`;
-        
-        // Reset the order to unfulfilled state
-        const orderRef = doc(db, 'orders', selectedNegotiation.negotiationData.orderId);
-        await updateDoc(orderRef, {
-          accepted: '', // Clear accepted status
-          acceptedBy: null, // Clear driver info
-          acceptedAt: null, // Clear acceptance time
-          status: 'pending', // Back to pending
-          updatedAt: new Date()
-        });
-      }
-
-      // Send response message
-      const messageData = {
-        conversationId: selectedConversation.id,
-        senderId: currentUser.id,
-        senderName: currentUser.username,
-        message: responseMessage,
-        createdAt: new Date(),
-        messageType: 'negotiation_response',
-        negotiationData: {
-          orderId: selectedNegotiation.negotiationData.orderId,
-          originalNegotiation: selectedNegotiation.negotiationData,
-          response: responseType,
-          status: responseType
-        }
-      };
-
-      await addDoc(collection(db, 'messages'), messageData);
-
-      // Update conversation's last message info
-      const conversationRef = doc(db, 'conversations', selectedConversation.id);
-      await updateDoc(conversationRef, {
-        lastMessage: responseMessage,
-        lastMessageAt: new Date(),
-        lastMessageBy: currentUser.id,
-      });
-
-      // Update the original negotiation message status
-      const originalMessageRef = doc(db, 'messages', selectedNegotiation.id);
-      await updateDoc(originalMessageRef, {
-        'negotiationData.status': responseType
-      });
-
-      Alert.alert('Success', 'Your response has been sent!');
-      setShowNegotiationResponseModal(false);
-      
-      // Hide negotiation interface and stay in chat
-      setShowNegotiationResponseInChat(false);
-      setSelectedNegotiation(null);
-      
-      // Reload messages and conversations
-      await loadMessages(selectedConversation.id);
-      loadConversations();
-
-    } catch (error) {
-      console.error('Error submitting negotiation response:', error);
-      Alert.alert('Error', 'Failed to send response');
-    }
   };
 
   if (loading) {
@@ -900,7 +451,16 @@ export default function MessagingScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Messages</Text>
+      <View style={styles.titleContainer}>
+        <Text style={styles.title}>Messages</Text>
+        {totalUnreadCount > 0 && (
+          <View style={styles.notificationBadge}>
+            <Text style={styles.badgeText}>
+              {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+            </Text>
+          </View>
+        )}
+      </View>
       
       {conversations.length === 0 ? (
         <View style={styles.emptyContainer}>
@@ -948,7 +508,9 @@ export default function MessagingScreen() {
               style={styles.pickupTimeButton}
               onPress={openPickupTimeModal}
             >
-              <Ionicons name="time-outline" size={24} color="#007AFF" />
+              <Ionicons name="time-outline" size={20} color="#007AFF" />
+              <Text style={styles.pickupTimeLabel}>Schedule</Text>
+              <Text style={styles.pickupTimeLabel}>Pickup Time</Text>
             </TouchableOpacity>
           </View>
 
@@ -983,312 +545,30 @@ export default function MessagingScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Pickup Time Scheduling Modal - MOVED OUTSIDE chat modal */}
-      <Modal
+      {/* Pickup Time Scheduling Modal */}
+      <PickupTimeModal
         visible={showPickupTimeModal}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={() => {
-          console.log('Closing pickup time modal');
+        onClose={() => {
           setShowPickupTimeModal(false);
-          // Reset state when closing
           setSelectedOrders([]);
-          setPickupTime('');
           setOrdersForConversation([]);
-          setPickupDate(new Date());
-          setShowDatePicker(false);
-          setShowTimePicker(false);
-          // Reopen chat modal
+          setPickupDateTime(new Date());
           setTimeout(() => {
             setShowChatModal(true);
           }, 100);
         }}
-      >
-        <View style={styles.pickupTimeContainer}>
-          {/* Modal Header */}
-          <View style={styles.modalHeader}>
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => {
-                console.log('Closing pickup time modal');
-                setShowPickupTimeModal(false);
-                // Reset state when closing
-                setSelectedOrders([]);
-                setPickupTime('');
-                setOrdersForConversation([]);
-                setPickupDate(new Date());
-                setShowDatePicker(false);
-                setShowTimePicker(false);
-                // Reopen chat modal
-                setTimeout(() => {
-                  setShowChatModal(true);
-                }, 100);
-              }}
-            >
-              <Ionicons name="arrow-back" size={24} color="#007AFF" />
-            </TouchableOpacity>
-            <Text style={styles.modalTitle}>Schedule Pickup Time</Text>
-            <View style={styles.headerSpacer} />
-          </View>
-
-          {loadingOrders ? (
-            <View style={styles.loadingContainer}>
-              <Text style={styles.loadingText}>Loading orders...</Text>
-            </View>
-          ) : (
-            <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
-              {/* Orders Selection */}
-              <View style={styles.ordersSection}>
-                <View style={styles.ordersSectionHeader}>
-                  <Text style={styles.sectionTitle}>Select Orders:</Text>
-                  <TouchableOpacity
-                    style={styles.selectAllButton}
-                    onPress={selectAllOrders}
-                  >
-                    <Text style={styles.selectAllText}>
-                      {selectedOrders.length === ordersForConversation.length ? 'Deselect All' : 'Select All'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {ordersForConversation.length === 0 ? (
-                  <View style={styles.noOrdersContainer}>
-                    <Text style={styles.noOrdersText}>No orders found between you and this user</Text>
-                  </View>
-                ) : (
-                  <ScrollView
-                    style={styles.ordersList}
-                    nestedScrollEnabled={true}
-                    showsVerticalScrollIndicator={false}
-                  >
-                    {ordersForConversation.map((order) => (
-                      <TouchableOpacity
-                        key={order.id}
-                        style={styles.orderSelectionCard}
-                        onPress={() => toggleOrderSelection(order.id)}
-                      >
-                        <View style={styles.orderCheckbox}>
-                          <View style={[
-                            styles.checkbox,
-                            selectedOrders.includes(order.id) && styles.checkboxSelected
-                          ]}>
-                            {selectedOrders.includes(order.id) && (
-                              <Ionicons name="checkmark" size={16} color="#fff" />
-                            )}
-                          </View>
-                        </View>
-                        <View style={styles.orderDetails}>
-                          <Text style={styles.orderPrice}>${order.bidPrice}</Text>
-                          <Text style={styles.orderRoute}>
-                            From: {order.pickupAddress}
-                          </Text>
-                          <Text style={styles.orderRoute}>
-                            To: {order.destinationAddress}
-                          </Text>
-                          <Text style={styles.orderPackage}>{order.packageDescription}</Text>
-                          {order.deadline && (
-                            <Text style={styles.orderDeadline}>
-                              Deadline: {new Date(order.deadline).toLocaleDateString()} {new Date(order.deadline).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                            </Text>
-                          )}
-                          {order.actualPickupTime && (
-                            <Text style={styles.existingPickupTime}>
-                              ✅ Pickup scheduled: {new Date(order.actualPickupTime).toLocaleDateString()} {new Date(order.actualPickupTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                            </Text>
-                          )}
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-              </View>
-
-              {/* Pickup Time Input */}
-              <View style={styles.timeInputSection}>
-                <Text style={styles.sectionTitle}>Pickup Time:</Text>
-                
-                {/* Date and Time Selection Buttons */}
-                <View style={styles.dateTimeContainer}>
-                  <TouchableOpacity
-                    style={styles.dateTimeButton}
-                    onPress={() => setShowDatePicker(true)}
-                  >
-                    <Ionicons name="calendar-outline" size={20} color="#007AFF" />
-                    <Text style={styles.dateTimeButtonText}>
-                      {pickupDate.toLocaleDateString()}
-                    </Text>
-                  </TouchableOpacity>
-                  
-                  <TouchableOpacity
-                    style={styles.dateTimeButton}
-                    onPress={() => setShowTimePicker(true)}
-                  >
-                    <Ionicons name="time-outline" size={20} color="#007AFF" />
-                    <Text style={styles.dateTimeButtonText}>
-                      {pickupDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-                
-                {/* Date Picker */}
-                {showDatePicker && (
-                  <DateTimePicker
-                    value={pickupDate}
-                    mode="date"
-                    display="default"
-                    minimumDate={new Date()}
-                    onChange={(event, selectedDate) => {
-                      setShowDatePicker(false); // Always dismiss on both platforms
-                      if (selectedDate && event.type !== 'dismissed') {
-                        // Keep the same time, just update the date
-                        const newDate = new Date(selectedDate);
-                        newDate.setHours(pickupDate.getHours());
-                        newDate.setMinutes(pickupDate.getMinutes());
-                        setPickupDate(newDate);
-                      }
-                    }}
-                  />
-                )}
-                
-                {/* Time Picker */}
-                {showTimePicker && (
-                  <DateTimePicker
-                    value={pickupDate}
-                    mode="time"
-                    display="default"
-                    onChange={(event, selectedTime) => {
-                      setShowTimePicker(false); // Always dismiss on both platforms
-                      if (selectedTime && event.type !== 'dismissed') {
-                        // Keep the same date, just update the time
-                        const newDate = new Date(pickupDate);
-                        newDate.setHours(selectedTime.getHours());
-                        newDate.setMinutes(selectedTime.getMinutes());
-                        setPickupDate(newDate);
-                      }
-                    }}
-                  />
-                )}
-                
-                <Text style={styles.timeHelperText}>
-                  Select when the pickup should happen
-                </Text>
-              </View>
-
-              {/* Schedule Button */}
-              <TouchableOpacity
-                style={[
-                  styles.scheduleButton,
-                  (selectedOrders.length === 0 || !pickupDate) && styles.scheduleButtonDisabled
-                ]}
-                onPress={schedulePickupTime}
-                disabled={selectedOrders.length === 0 || !pickupDate}
-              >
-                <Text style={styles.scheduleButtonText}>
-                  📅 Schedule Pickup ({selectedOrders.length} order{selectedOrders.length !== 1 ? 's' : ''})
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
-          )}
-        </View>
-      </Modal>
+        ordersForConversation={ordersForConversation}
+        selectedOrders={selectedOrders}
+        onToggleOrderSelection={toggleOrderSelection}
+        onSelectAllOrders={selectAllOrders}
+        loadingOrders={loadingOrders}
+        onSchedulePickup={schedulePickupTime}
+        pickupDateTime={pickupDateTime}
+        onPickupDateTimeChange={setPickupDateTime}
+      />
     </View>
   );
 }
-
-export const createConversationForOrder = async (orderId, customer, driver) => {
-  try {
-    console.log('Creating conversation for order:', orderId);
-    console.log('Customer:', customer);
-    console.log('Driver:', driver);
-    
-    const { db } = await import('../config/firebase');
-    const { collection, addDoc, query, where, getDocs, doc, updateDoc } = await import('firebase/firestore');
-
-    // Check if conversation already exists between these two users
-    const conversationsRef = collection(db, 'conversations');
-    const existingConvoQuery = query(
-      conversationsRef,
-      where('participant1Id', 'in', [customer.userId, driver.driverId]),
-      where('participant2Id', 'in', [customer.userId, driver.driverId])
-    );
-    
-    const existingSnapshot = await getDocs(existingConvoQuery);
-    
-    // Filter to find conversation between these exact two users
-    let existingConversation = null;
-    existingSnapshot.forEach((doc) => {
-      const data = doc.data();
-      if ((data.participant1Id === customer.userId && data.participant2Id === driver.driverId) ||
-          (data.participant1Id === driver.driverId && data.participant2Id === customer.userId)) {
-        existingConversation = { id: doc.id, ...data };
-      }
-    });
-    
-    if (existingConversation) {
-      // Conversation already exists between these users, just add a new message
-      console.log('Conversation already exists between these users:', existingConversation.id);
-      
-      // Add message about the new order acceptance
-      const messageData = {
-        conversationId: existingConversation.id,
-        senderId: driver.driverId,
-        senderName: driver.driverName,
-        message: `Hi! I've accepted your new delivery order (Order #${orderId.slice(-6)}) from ${customer.pickupAddress} to ${customer.destinationAddress}. Let me know when you're ready!`,
-        createdAt: new Date(),
-      };
-
-      console.log('Adding message to existing conversation:', messageData);
-      await addDoc(collection(db, 'messages'), messageData);
-
-      // Update conversation's last message info
-      const conversationRef = doc(db, 'conversations', existingConversation.id);
-      await updateDoc(conversationRef, {
-        lastMessage: messageData.message,
-        lastMessageAt: new Date(),
-        lastMessageBy: driver.driverId,
-      });
-
-      return existingConversation.id;
-    }
-
-    // Create new conversation only if none exists between these users
-    const conversationData = {
-      orderId: orderId,
-      participant1Id: customer.userId,
-      participant1Name: customer.userName,
-      participant1Email: customer.userEmail,
-      participant2Id: driver.driverId,
-      participant2Name: driver.driverName,
-      participant2Email: driver.driverEmail,
-      lastMessage: `Hi! I've accepted your delivery order and will handle the pickup from ${customer.pickupAddress} to ${customer.destinationAddress}. Let me know when you're ready!`,
-      lastMessageAt: new Date(),
-      lastMessageBy: driver.driverId,
-      createdAt: new Date(),
-    };
-
-    console.log('Creating new conversation with data:', conversationData);
-    const docRef = await addDoc(conversationsRef, conversationData);
-    console.log('Conversation created with ID:', docRef.id);
-
-    // Add initial message from the driver who accepted
-    const messageData = {
-      conversationId: docRef.id,
-      senderId: driver.driverId,
-      senderName: driver.driverName,
-      message: `Hi! I've accepted your delivery order and will handle the pickup from ${customer.pickupAddress} to ${customer.destinationAddress}. Let me know when you're ready!`,
-      createdAt: new Date(),
-    };
-
-    console.log('Creating initial message:', messageData);
-    await addDoc(collection(db, 'messages'), messageData);
-    console.log('Initial message created successfully');
-
-    return docRef.id;
-  } catch (error) {
-    console.error('Error creating conversation:', error);
-    throw error;
-  }
-};
 
 const styles = StyleSheet.create({
   container: {
@@ -1296,12 +576,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
     padding: 20,
   },
+  titleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    marginBottom: 20,
-    textAlign: 'center',
     color: '#333',
+  },
+  notificationBadge: {
+    backgroundColor: '#dc3545',
+    borderRadius: 12,
+    padding: 4,
+    marginLeft: 8,
+  },
+  badgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   loadingContainer: {
     flex: 1,
@@ -1418,6 +712,14 @@ const styles = StyleSheet.create({
   },
   pickupTimeButton: {
     padding: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickupTimeLabel: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    color: '#007AFF',
+    textAlign: 'center',
   },
   messagesList: {
     flex: 1,
@@ -1519,6 +821,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: 'bold',
     color: '#333',
+  },
+  negotiationBubble: {
+    borderWidth: 2,
+    borderColor: '#FFA500',
   },
   pickupTimeContainer: {
     flex: 1,
@@ -1845,5 +1151,33 @@ const styles = StyleSheet.create({
   },
   bottomPadding: {
     height: 20,
+  },
+  unreadConversationCard: {
+    backgroundColor: '#f8f9fa',
+  },
+  unreadAvatar: {
+    backgroundColor: '#007AFF',
+  },
+  unreadDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#dc3545',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  unreadCount: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  unreadParticipantName: {
+    color: '#007AFF',
+  },
+  unreadLastMessage: {
+    color: '#007AFF',
   },
 }); 

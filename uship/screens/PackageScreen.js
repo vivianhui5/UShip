@@ -13,8 +13,13 @@ import {
   Dimensions
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
+
+// Import new components and utilities
+import AddressInput from '../components/AddressInput';
+import DeadlinePicker from '../components/DeadlinePicker';
+import { createOrder } from '../services/orderService';
+import { isFutureDate } from '../utils/dateUtils';
 
 export default function PackageScreen() {
   const [formData, setFormData] = useState({
@@ -22,7 +27,6 @@ export default function PackageScreen() {
     pickupDetails: null,
     destinationAddress: '',
     destinationDetails: null,
-    packageDescription: '',
     length: '',
     width: '',
     height: '',
@@ -32,16 +36,10 @@ export default function PackageScreen() {
     notes: ''
   });
   const [loading, setLoading] = useState(false);
-  const [pickupSuggestions, setPickupSuggestions] = useState([]);
-  const [destinationSuggestions, setDestinationSuggestions] = useState([]);
-  const [showPickupSuggestions, setShowPickupSuggestions] = useState(false);
-  const [showDestinationSuggestions, setShowDestinationSuggestions] = useState(false);
-  const [searchTimeout, setSearchTimeout] = useState(null);
   
-  // Date/time picker states for deadline
-  const [deadlineDate, setDeadlineDate] = useState(new Date());
-  const [showDeadlineDatePicker, setShowDeadlineDatePicker] = useState(false);
-  const [showDeadlineTimePicker, setShowDeadlineTimePicker] = useState(false);
+  // Deadline states
+  const [deadlineDate, setDeadlineDate] = useState(null);
+  const [hasDeadline, setHasDeadline] = useState(false);
 
   const updateField = (field, value) => {
     setFormData(prev => ({
@@ -50,128 +48,14 @@ export default function PackageScreen() {
     }));
   };
 
-  // Debounced address search - using Google Places API
-  const searchAddresses = useCallback(async (query, isPickup = true) => {
-    if (query.length < 3) {
-      if (isPickup) {
-        setPickupSuggestions([]);
-        setShowPickupSuggestions(false);
-      } else {
-        setDestinationSuggestions([]);
-        setShowDestinationSuggestions(false);
-      }
-      return;
-    }
-
-    // Google Places API key
-    const GOOGLE_PLACES_API_KEY = 'REDACTED';
-
-    try {
-      // Use Google Places Autocomplete API
-      const autocompleteUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:us&types=address&key=${GOOGLE_PLACES_API_KEY}`;
-      
-      const autocompleteResponse = await fetch(autocompleteUrl);
-      const autocompleteData = await autocompleteResponse.json();
-      
-      if (autocompleteData.status === 'OK' && autocompleteData.predictions) {
-        // Get detailed information for each prediction to get coordinates
-        const detailedSuggestions = await Promise.all(
-          autocompleteData.predictions.slice(0, 5).map(async (prediction) => {
-            try {
-              const detailUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${prediction.place_id}&fields=geometry,formatted_address&key=${GOOGLE_PLACES_API_KEY}`;
-              const detailResponse = await fetch(detailUrl);
-              const detailData = await detailResponse.json();
-              
-              if (detailData.status === 'OK' && detailData.result && detailData.result.geometry) {
-                return {
-                  display_name: prediction.description,
-                  lat: detailData.result.geometry.location.lat,
-                  lon: detailData.result.geometry.location.lng,
-                  place_id: prediction.place_id,
-                  formatted_address: detailData.result.formatted_address,
-                  address: detailData.result.formatted_address
-                };
-              }
-              return null;
-            } catch (error) {
-              console.error('Error getting place details for:', prediction.place_id, error);
-              return null;
-            }
-          })
-        );
-        
-        const validSuggestions = detailedSuggestions.filter(s => s !== null);
-        
-        if (isPickup) {
-          setPickupSuggestions(validSuggestions);
-          setShowPickupSuggestions(true);
-        } else {
-          setDestinationSuggestions(validSuggestions);
-          setShowDestinationSuggestions(true);
-        }
-      } else if (autocompleteData.status === 'ZERO_RESULTS') {
-        console.log('No results found for query:', query);
-        if (isPickup) {
-          setPickupSuggestions([]);
-          setShowPickupSuggestions(false);
-        } else {
-          setDestinationSuggestions([]);
-          setShowDestinationSuggestions(false);
-        }
-      } else {
-        console.error('Google Places API error:', autocompleteData.status, autocompleteData.error_message);
-      }
-    } catch (error) {
-      console.error('Google Places API error:', error);
-    }
-  }, []);
-
-  // Debounced search handler
-  const handleAddressChange = (text, isPickup = true) => {
-    // Update the field immediately for responsive typing
-    if (isPickup) {
-      updateField('pickupAddress', text);
-    } else {
-      updateField('destinationAddress', text);
-    }
-
-    // Clear existing timeout
-    if (searchTimeout) {
-      clearTimeout(searchTimeout);
-    }
-
-    // Set new timeout for search
-    const newTimeout = setTimeout(() => {
-      searchAddresses(text, isPickup);
-    }, 500); // Wait 500ms after user stops typing
-
-    setSearchTimeout(newTimeout);
-  };
-
-  const selectAddress = (suggestion, isPickup = true) => {
-    if (isPickup) {
-      updateField('pickupAddress', suggestion.display_name);
-      updateField('pickupDetails', suggestion);
-      setShowPickupSuggestions(false);
-      setPickupSuggestions([]);
-    } else {
-      updateField('destinationAddress', suggestion.display_name);
-      updateField('destinationDetails', suggestion);
-      setShowDestinationSuggestions(false);
-      setDestinationSuggestions([]);
-    }
-
-    // Clear timeout when address is selected
-    if (searchTimeout) {
-      clearTimeout(searchTimeout);
-      setSearchTimeout(null);
-    }
+  const handleDeadlineChange = (date) => {
+    setDeadlineDate(date);
   };
 
   const validateForm = () => {
     const required = [
       'pickupAddress', 'destinationAddress',
-      'packageDescription', 'length', 'width', 'height', 'weight', 'bidPrice'
+      'length', 'width', 'height', 'weight', 'bidPrice'
     ];
 
     for (let field of required) {
@@ -190,9 +74,8 @@ export default function PackageScreen() {
       }
     }
 
-    // Validate deadline is in the future
-    const now = new Date();
-    if (deadlineDate <= now) {
+    // Only validate deadline if user has chosen to set one
+    if (hasDeadline && deadlineDate && !isFutureDate(deadlineDate)) {
       Alert.alert('Error', 'Deadline must be in the future');
       return false;
     }
@@ -205,7 +88,7 @@ export default function PackageScreen() {
 
     setLoading(true);
     try {
-      // Get current user from AsyncStorage - using the correct key
+      // Get current user from AsyncStorage
       const userDataString = await AsyncStorage.getItem('currentUser');
       const currentUser = userDataString ? JSON.parse(userDataString) : null;
 
@@ -215,16 +98,13 @@ export default function PackageScreen() {
         return;
       }
 
-      const { db } = await import('../config/firebase');
-      const { collection, addDoc } = await import('firebase/firestore');
-
       // Create order object with user and accepted field
       const orderData = {
         // User information (with safety checks for optional fields)
         userId: currentUser.id,
         userEmail: currentUser.email,
         userName: currentUser.username,
-        ...(currentUser.phoneNumber && { userPhone: currentUser.phoneNumber }), // Fixed: phoneNumber not phone
+        ...(currentUser.phoneNumber && { userPhone: currentUser.phoneNumber }),
         
         // Address information
         pickupAddress: formData.pickupAddress,
@@ -233,13 +113,13 @@ export default function PackageScreen() {
         destinationDetails: formData.destinationDetails,
         
         // Package information
-        packageDescription: formData.packageDescription,
         length: parseFloat(formData.length),
         width: parseFloat(formData.width),
         height: parseFloat(formData.height),
         weight: parseFloat(formData.weight),
         bidPrice: parseFloat(formData.bidPrice),
-        deadline: deadlineDate.toISOString(),
+        // Only include deadline if user has chosen to set one
+        ...(hasDeadline && deadlineDate && { deadline: deadlineDate.toISOString() }),
         notes: formData.notes,
         
         // Status and acceptance
@@ -247,29 +127,25 @@ export default function PackageScreen() {
         accepted: '', // Empty field - will be filled when someone accepts the order
         acceptedBy: null, // Will store the driver info when accepted
         acceptedAt: null, // Will store acceptance timestamp
-        
-        // Timestamps
-        createdAt: new Date(),
-        updatedAt: new Date()
       };
 
-      // Add to orders collection
-      const docRef = await addDoc(collection(db, 'orders'), orderData);
-      
+      console.log('Creating order with data:', orderData);
+      const orderId = await createOrder(orderData);
+      console.log('Order created successfully with ID:', orderId);
+
       Alert.alert(
         'Success!', 
-        'Your package order has been created successfully!',
+        'Your package order has been created and is now available for drivers to accept.',
         [
           {
             text: 'OK',
             onPress: () => {
-              // Reset form
+              // Reset the form
               setFormData({
                 pickupAddress: '',
                 pickupDetails: null,
                 destinationAddress: '',
                 destinationDetails: null,
-                packageDescription: '',
                 length: '',
                 width: '',
                 height: '',
@@ -278,14 +154,12 @@ export default function PackageScreen() {
                 deadline: '',
                 notes: ''
               });
+              setDeadlineDate(null);
+              setHasDeadline(false);
             }
           }
         ]
       );
-
-      console.log('Order created with ID:', docRef.id);
-      console.log('Order created by user:', currentUser.username);
-      
     } catch (error) {
       console.error('Error creating order:', error);
       Alert.alert('Error', 'Failed to create order. Please try again.');
@@ -293,310 +167,370 @@ export default function PackageScreen() {
     setLoading(false);
   };
 
-  const renderSuggestion = ({ item, isPickup }) => (
-    <TouchableOpacity
-      style={styles.suggestionItem}
-      onPress={() => selectAddress(item, isPickup)}
-    >
-      <Text style={styles.suggestionText}>{item.display_name}</Text>
-    </TouchableOpacity>
-  );
-
   return (
-    <KeyboardAvoidingView 
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
+    <View style={styles.container}>
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Create Package Order</Text>
-        
-        {/* Pickup Address Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Pickup Address</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Start typing pickup address..."
-            value={formData.pickupAddress}
-            onChangeText={(text) => {
-              handleAddressChange(text, true);
-            }}
-            onFocus={() => {
-              if (pickupSuggestions.length > 0) {
-                setShowPickupSuggestions(true);
-              }
-            }}
-          />
-          {showPickupSuggestions && pickupSuggestions.length > 0 && (
-            <View style={styles.suggestionsContainer}>
-              <FlatList
-                data={pickupSuggestions}
-                keyExtractor={(item, index) => index.toString()}
-                renderItem={({ item }) => renderSuggestion({ item, isPickup: true })}
-                style={styles.suggestionsList}
-              />
-            </View>
-          )}
+        {/* Header */}
+        <View style={styles.header}>
+          <Ionicons name="cube-outline" size={32} color="#007AFF" />
+          <Text style={styles.title}>Create Package Order</Text>
+          <Text style={styles.subtitle}>Get your package delivered quickly and safely</Text>
         </View>
-
-        {/* Destination Address Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Destination Address</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Start typing destination address..."
-            value={formData.destinationAddress}
-            onChangeText={(text) => {
-              handleAddressChange(text, false);
-            }}
-            onFocus={() => {
-              if (destinationSuggestions.length > 0) {
-                setShowDestinationSuggestions(true);
-              }
-            }}
-          />
-          {showDestinationSuggestions && destinationSuggestions.length > 0 && (
-            <View style={styles.suggestionsContainer}>
-              <FlatList
-                data={destinationSuggestions}
-                keyExtractor={(item, index) => index.toString()}
-                renderItem={({ item }) => renderSuggestion({ item, isPickup: false })}
-                style={styles.suggestionsList}
-              />
-            </View>
-          )}
-        </View>
-
-        {/* Map View Section - Show when both addresses are selected */}
         
-        {/* Package Details Section */}
+        {/* Addresses Section */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Package Details</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Package Description"
-            value={formData.packageDescription}
-            onChangeText={(value) => updateField('packageDescription', value)}
-            multiline={true}
-            numberOfLines={3}
-          />
-          
-          <Text style={styles.subTitle}>Dimensions (inches)</Text>
-          <View style={styles.row}>
-            <TextInput
-              style={[styles.input, styles.thirdWidth]}
-              placeholder="Length"
-              value={formData.length}
-              onChangeText={(value) => updateField('length', value)}
-              keyboardType="numeric"
-            />
-            <TextInput
-              style={[styles.input, styles.thirdWidth]}
-              placeholder="Width"
-              value={formData.width}
-              onChangeText={(value) => updateField('width', value)}
-              keyboardType="numeric"
-            />
-            <TextInput
-              style={[styles.input, styles.thirdWidth]}
-              placeholder="Height"
-              value={formData.height}
-              onChangeText={(value) => updateField('height', value)}
-              keyboardType="numeric"
-            />
+          <View style={styles.sectionHeader}>
+            <Ionicons name="location-outline" size={20} color="#007AFF" />
+            <Text style={styles.sectionTitle}>Delivery Route</Text>
           </View>
           
-          <TextInput
+          <Text style={styles.inputLabel}>📍 Pickup Address</Text>
+          <AddressInput
             style={styles.input}
-            placeholder="Weight (lbs)"
-            value={formData.weight}
-            onChangeText={(value) => updateField('weight', value)}
-            keyboardType="numeric"
+            placeholder="Where should we pick up your package?"
+            value={formData.pickupAddress}
+            onChangeText={(text) => {
+              updateField('pickupAddress', text);
+            }}
+            onSelectAddress={(address) => {
+              updateField('pickupAddress', address.display_name);
+              updateField('pickupDetails', address);
+            }}
           />
+
+          <Text style={styles.inputLabel}>🎯 Destination Address</Text>
+          <AddressInput
+            style={styles.input}
+            placeholder="Where should we deliver your package?"
+            value={formData.destinationAddress}
+            onChangeText={(text) => {
+              updateField('destinationAddress', text);
+            }}
+            onSelectAddress={(address) => {
+              updateField('destinationAddress', address.display_name);
+              updateField('destinationDetails', address);
+            }}
+          />
+        </View>
+
+        {/* Package Details Section */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="cube-outline" size={20} color="#007AFF" />
+            <Text style={styles.sectionTitle}>Package Details</Text>
+          </View>
+          
+          <Text style={styles.dimensionsTitle}>📏 Package Dimensions</Text>
+          <View style={styles.dimensionsRow}>
+            <View style={styles.dimensionInput}>
+              <Text style={styles.dimensionLabel}>Length</Text>
+              <TextInput
+                style={styles.dimensionField}
+                placeholder="12"
+                value={formData.length}
+                onChangeText={(value) => updateField('length', value)}
+                keyboardType="numeric"
+              />
+              <Text style={styles.unitText}>inches</Text>
+            </View>
+            <Text style={styles.dimensionSeparator}>×</Text>
+            <View style={styles.dimensionInput}>
+              <Text style={styles.dimensionLabel}>Width</Text>
+              <TextInput
+                style={styles.dimensionField}
+                placeholder="8"
+                value={formData.width}
+                onChangeText={(value) => updateField('width', value)}
+                keyboardType="numeric"
+              />
+              <Text style={styles.unitText}>inches</Text>
+            </View>
+            <Text style={styles.dimensionSeparator}>×</Text>
+            <View style={styles.dimensionInput}>
+              <Text style={styles.dimensionLabel}>Height</Text>
+              <TextInput
+                style={styles.dimensionField}
+                placeholder="6"
+                value={formData.height}
+                onChangeText={(value) => updateField('height', value)}
+                keyboardType="numeric"
+              />
+              <Text style={styles.unitText}>inches</Text>
+            </View>
+          </View>
+          
+          <View style={styles.inputContainer}>
+            <Text style={styles.inputLabel}>⚖️ Package Weight</Text>
+            <View style={styles.weightContainer}>
+              <TextInput
+                style={[styles.input, styles.weightInput]}
+                placeholder="5"
+                value={formData.weight}
+                onChangeText={(value) => updateField('weight', value)}
+                keyboardType="numeric"
+              />
+              <Text style={styles.weightUnit}>pounds</Text>
+            </View>
+          </View>
         </View>
 
         {/* Pricing Section */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Pricing</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Your Bid Price ($)"
-            value={formData.bidPrice}
-            onChangeText={(value) => updateField('bidPrice', value)}
-            keyboardType="numeric"
-          />
+          <View style={styles.sectionHeader}>
+            <Ionicons name="cash-outline" size={20} color="#28a745" />
+            <Text style={[styles.sectionTitle, { color: '#28a745' }]}>Your Offer</Text>
+          </View>
+          
+          <View style={styles.inputContainer}>
+            <Text style={styles.inputLabel}>💰 How much are you willing to pay?</Text>
+            <View style={styles.priceContainer}>
+              <Text style={styles.dollarSign}>$</Text>
+              <TextInput
+                style={[styles.input, styles.priceInput]}
+                placeholder="25"
+                value={formData.bidPrice}
+                onChangeText={(value) => updateField('bidPrice', value)}
+                keyboardType="numeric"
+              />
+            </View>
+            <Text style={styles.priceHelper}>Competitive offers get accepted faster!</Text>
+          </View>
         </View>
 
         {/* Deadline Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Deadline</Text>
-          
-          {/* Date and Time Selection Buttons */}
-          <View style={styles.dateTimeContainer}>
-            <TouchableOpacity
-              style={styles.dateTimeButton}
-              onPress={() => setShowDeadlineDatePicker(true)}
-            >
-              <Ionicons name="calendar-outline" size={20} color="#007AFF" />
-              <Text style={styles.dateTimeButtonText}>
-                {deadlineDate.toLocaleDateString()}
-              </Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity
-              style={styles.dateTimeButton}
-              onPress={() => setShowDeadlineTimePicker(true)}
-            >
-              <Ionicons name="time-outline" size={20} color="#007AFF" />
-              <Text style={styles.dateTimeButtonText}>
-                {deadlineDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          
-          {/* Date Picker */}
-          {showDeadlineDatePicker && (
-            <DateTimePicker
-              value={deadlineDate}
-              mode="date"
-              display="default"
-              minimumDate={new Date()}
-              onChange={(event, selectedDate) => {
-                setShowDeadlineDatePicker(false); // Always dismiss on both platforms
-                if (selectedDate && event.type !== 'dismissed') {
-                  // Keep the same time, just update the date
-                  const newDate = new Date(selectedDate);
-                  newDate.setHours(deadlineDate.getHours());
-                  newDate.setMinutes(deadlineDate.getMinutes());
-                  setDeadlineDate(newDate);
-                }
-              }}
-            />
-          )}
-          
-          {/* Time Picker */}
-          {showDeadlineTimePicker && (
-            <DateTimePicker
-              value={deadlineDate}
-              mode="time"
-              display="default"
-              onChange={(event, selectedTime) => {
-                setShowDeadlineTimePicker(false); // Always dismiss on both platforms
-                if (selectedTime && event.type !== 'dismissed') {
-                  // Keep the same date, just update the time
-                  const newDate = new Date(deadlineDate);
-                  newDate.setHours(selectedTime.getHours());
-                  newDate.setMinutes(selectedTime.getMinutes());
-                  setDeadlineDate(newDate);
-                }
-              }}
-            />
-          )}
-          
-          <Text style={styles.helperText}>
-            Select when you need this delivered by
-          </Text>
-        </View>
+        <DeadlinePicker
+          hasDeadline={hasDeadline}
+          onToggleDeadline={setHasDeadline}
+          selectedDate={deadlineDate}
+          onDateChange={handleDeadlineChange}
+        />
 
         {/* Additional Notes */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Additional Notes (Optional)</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            placeholder="Any special instructions or notes..."
-            value={formData.notes}
-            onChangeText={(value) => updateField('notes', value)}
-            multiline={true}
-            numberOfLines={4}
-          />
+          <View style={styles.sectionHeader}>
+            <Ionicons name="chatbubble-outline" size={20} color="#666" />
+            <Text style={[styles.sectionTitle, { color: '#666' }]}>Special Instructions</Text>
+          </View>
+          
+          <View style={styles.inputContainer}>
+            <Text style={styles.inputLabel}> Anything else the driver should know? (Optional)</Text>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="e.g., Fragile items, buzzer code, best delivery time..."
+              value={formData.notes}
+              onChangeText={(value) => updateField('notes', value)}
+              multiline={true}
+              numberOfLines={4}
+            />
+          </View>
         </View>
 
+        {/* Submit Button */}
         <TouchableOpacity
           style={[styles.submitButton, loading && styles.submitButtonDisabled]}
           onPress={handleSubmit}
           disabled={loading}
         >
+          <Ionicons 
+            name={loading ? "hourglass-outline" : "rocket-outline"} 
+            size={20} 
+            color="#fff" 
+            style={styles.submitIcon}
+          />
           <Text style={styles.submitButtonText}>
-            {loading ? 'Creating Order...' : 'Create Package Order'}
+            {loading ? 'Creating Your Order...' : 'Post My Delivery Request'}
           </Text>
         </TouchableOpacity>
 
         <View style={styles.bottomPadding} />
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f8f9fa',
   },
   scrollView: {
     flex: 1,
-    padding: 20,
+  },
+  header: {
+    alignItems: 'center',
+    paddingTop: 20,
+    paddingBottom: 30,
+    paddingHorizontal: 20,
+    backgroundColor: '#fff',
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 5,
+    marginBottom: 20,
   },
   title: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: 'bold',
-    marginBottom: 20,
+    color: '#1a1a1a',
+    marginTop: 12,
     textAlign: 'center',
-    color: '#333',
+  },
+  subtitle: {
+    fontSize: 16,
+    color: '#666',
+    marginTop: 8,
+    textAlign: 'center',
+    lineHeight: 22,
   },
   section: {
     backgroundColor: '#fff',
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 15,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 16,
+    padding: 20,
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: 'bold',
-    marginBottom: 10,
     color: '#007AFF',
+    marginLeft: 8,
   },
-  subTitle: {
-    fontSize: 14,
+  inputContainer: {
+    marginBottom: 16,
+  },
+  inputLabel: {
+    fontSize: 16,
     fontWeight: '600',
+    color: '#333',
     marginBottom: 8,
-    color: '#666',
   },
   input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 10,
+    borderWidth: 1.5,
+    borderColor: '#e1e5e9',
+    padding: 16,
+    borderRadius: 12,
     fontSize: 16,
-    backgroundColor: '#fff',
+    backgroundColor: '#fbfcfd',
+    color: '#1a1a1a',
   },
   textArea: {
-    height: 80,
+    height: 100,
     textAlignVertical: 'top',
+    lineHeight: 22,
   },
-  row: {
+  dimensionsTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 12,
+    marginTop: 8,
+  },
+  dimensionsRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 16,
   },
-  thirdWidth: {
-    width: '31%',
+  dimensionInput: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  dimensionLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#666',
+    marginBottom: 8,
+  },
+  dimensionField: {
+    borderWidth: 1.5,
+    borderColor: '#e1e5e9',
+    padding: 12,
+    borderRadius: 8,
+    fontSize: 16,
+    backgroundColor: '#fbfcfd',
+    textAlign: 'center',
+    width: '100%',
+    marginBottom: 4,
+  },
+  dimensionSeparator: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#ccc',
+    marginHorizontal: 8,
+  },
+  unitText: {
+    fontSize: 12,
+    color: '#666',
+  },
+  weightContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  weightInput: {
+    flex: 1,
+    marginRight: 12,
+  },
+  weightUnit: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#666',
+  },
+  priceContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  dollarSign: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#28a745',
+    marginRight: 8,
+  },
+  priceInput: {
+    flex: 1,
+    borderColor: '#28a745',
+    borderWidth: 2,
+  },
+  priceHelper: {
+    fontSize: 14,
+    color: '#28a745',
+    marginTop: 8,
+    fontStyle: 'italic',
   },
   submitButton: {
     backgroundColor: '#007AFF',
-    padding: 15,
-    borderRadius: 10,
+    marginHorizontal: 20,
+    padding: 18,
+    borderRadius: 16,
     alignItems: 'center',
     marginTop: 10,
+    shadowColor: '#007AFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+    flexDirection: 'row',
+    justifyContent: 'center',
   },
   submitButtonDisabled: {
     backgroundColor: '#ccc',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  submitIcon: {
+    marginRight: 8,
   },
   submitButtonText: {
     color: '#fff',
@@ -604,70 +538,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   bottomPadding: {
-    height: 20,
-  },
-  notice: {
-    backgroundColor: '#e8f4fd',
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 15,
-    borderLeftWidth: 4,
-    borderLeftColor: '#007AFF',
-  },
-  noticeText: {
-    color: '#0056b3',
-    fontSize: 14,
-  },
-  suggestionsContainer: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    marginTop: -10,
-    marginBottom: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  suggestionsList: {
-    maxHeight: 200,
-  },
-  suggestionItem: {
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  suggestionText: {
-    fontSize: 14,
-    color: '#333',
-  },
-  helperText: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 5,
-  },
-  dateTimeContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-    gap: 12,
-  },
-  dateTimeButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#007AFF',
-    borderRadius: 8,
-    backgroundColor: '#f8f9ff',
-    gap: 8,
-  },
-  dateTimeButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#007AFF',
+    height: 40,
   },
 }); 

@@ -24,23 +24,7 @@ const streets = ['Main St', 'Oak Ave', 'Pine Rd', 'Elm Dr', 'Maple Ln', 'Cedar B
 const cities = ['San Francisco', 'Los Angeles', 'New York', 'Chicago', 'Houston', 'Phoenix', 'Philadelphia', 'San Antonio', 'San Diego', 'Dallas', 'Austin', 'Jacksonville', 'Fort Worth', 'Columbus', 'Charlotte'];
 const states = ['CA', 'NY', 'TX', 'FL', 'IL', 'PA', 'OH', 'GA', 'NC', 'MI', 'NJ', 'VA', 'WA', 'AZ', 'MA'];
 
-const packageDescriptions = [
-  'Small electronics box',
-  'Clothing package',
-  'Documents envelope',
-  'Art supplies box',
-  'Kitchen appliances',
-  'Books and magazines',
-  'Computer equipment',
-  'Home decor items',
-  'Sports equipment',
-  'Musical instruments',
-  'Toy collection',
-  'Office supplies',
-  'Craft materials',
-  'Food delivery',
-  'Medical supplies'
-];
+
 
 const notes = [
   'Handle with care - fragile items inside',
@@ -85,7 +69,7 @@ function generatePhoneNumber() {
 }
 
 function generateEmail(firstName, lastName) {
-  const domains = ['gmail.com', 'yahoo.com', 'outlook.com', 'email.com', 'test.com'];
+  const domains = ['gmail.com'];
   const domain = getRandomElement(domains);
   return `${firstName.toLowerCase()}.${lastName.toLowerCase()}@${domain}`;
 }
@@ -129,7 +113,6 @@ async function createTestOrder(user) {
     userPhone: user.phoneNumber,
     pickupAddress: generateAddress(),
     destinationAddress: generateAddress(),
-    packageDescription: getRandomElement(packageDescriptions),
     length: parseFloat(getRandomNumber(6, 36).toString()),
     width: parseFloat(getRandomNumber(6, 24).toString()),
     height: parseFloat(getRandomNumber(4, 18).toString()),

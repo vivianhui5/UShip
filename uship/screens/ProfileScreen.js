@@ -215,10 +215,11 @@ export default function ProfileScreen({ currentUser, onLogout }) {
           <Text style={styles.pickupTimeTBD}>TBD</Text>
         )}
       </View>
-      
-      <View style={styles.addressSection}>
-        <Text style={styles.addressLabel}>Pickup Location:</Text>
-        <Text style={[styles.addressText, styles.highlightedAddress]}>{order.pickupAddress}</Text>
+
+      {/* Pickup Location Section - Highlighted */}
+      <View style={styles.pickupLocationSection}>
+        <Text style={styles.pickupLocationLabel}>📍 Pickup Location:</Text>
+        <Text style={styles.pickupLocationText}>{order.pickupAddress}</Text>
       </View>
       
       <View style={styles.addressSection}>
@@ -227,9 +228,8 @@ export default function ProfileScreen({ currentUser, onLogout }) {
       </View>
       
       <View style={styles.packageInfo}>
-        <Text style={styles.packageText}>{order.packageDescription}</Text>
         <Text style={styles.dimensionsText}>
-          {order.length}" × {order.width}" × {order.height}" • {order.weight} lbs
+          Package Dimensions: <Text style={styles.highlightedNumbers}>{order.length}" × {order.width}" × {order.height}" • {order.weight} lbs</Text>
         </Text>
       </View>
 
@@ -239,7 +239,7 @@ export default function ProfileScreen({ currentUser, onLogout }) {
         </Text>
       )}
 
-      <Text style={styles.dateText}>Created: {formatDate(order.createdAt)}</Text>
+     
       
       {order.acceptedBy && (
         <View style={styles.driverInfo}>
@@ -278,10 +278,11 @@ export default function ProfileScreen({ currentUser, onLogout }) {
           <Text style={styles.pickupTimeTBD}>TBD</Text>
         )}
       </View>
-      
-      <View style={styles.addressSection}>
-        <Text style={styles.addressLabel}>Pickup Location:</Text>
-        <Text style={[styles.addressText, styles.highlightedAddress]}>{delivery.pickupAddress}</Text>
+
+      {/* Pickup Location Section - Highlighted */}
+      <View style={styles.pickupLocationSection}>
+        <Text style={styles.pickupLocationLabel}>📍 Pickup Location:</Text>
+        <Text style={styles.pickupLocationText}>{delivery.pickupAddress}</Text>
       </View>
       
       <View style={styles.addressSection}>
@@ -290,9 +291,8 @@ export default function ProfileScreen({ currentUser, onLogout }) {
       </View>
       
       <View style={styles.packageInfo}>
-        <Text style={styles.packageText}>{delivery.packageDescription}</Text>
         <Text style={styles.dimensionsText}>
-          {delivery.length}" × {delivery.width}" × {delivery.height}" • {delivery.weight} lbs
+          Package Dimensions: <Text style={styles.highlightedNumbers}>{delivery.length}" × {delivery.width}" × {delivery.height}" • {delivery.weight} lbs</Text>
         </Text>
       </View>
 
@@ -336,7 +336,7 @@ export default function ProfileScreen({ currentUser, onLogout }) {
           onPress={() => setActiveTab('orders')}
         >
           <Text style={[styles.tabText, activeTab === 'orders' && styles.activeTabText]}>
-            My Orders ({myOrders.length})
+            My Packages ({myOrders.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -607,13 +607,17 @@ const styles = StyleSheet.create({
   packageInfo: {
     marginBottom: 10,
   },
-  packageText: {
-    fontSize: 16,
-    color: '#333',
-  },
   dimensionsText: {
     fontSize: 14,
     color: '#666',
+  },
+  highlightedNumbers: {
+    fontSize: 14,
+    color: '#666',
+    backgroundColor: '#ffff99',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    borderRadius: 4,
   },
   dateText: {
     fontSize: 14,
@@ -679,6 +683,27 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#FF9500',
     fontStyle: 'italic',
+  },
+  pickupLocationSection: {
+    marginBottom: 8,
+    backgroundColor: '#f8f9ff',
+    padding: 8,
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#007AFF',
+  },
+  pickupLocationLabel: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 4,
+  },
+  pickupLocationText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#007AFF',
+    lineHeight: 22,
+    flexWrap: 'wrap',
   },
   deadlineText: {
     fontSize: 14,
