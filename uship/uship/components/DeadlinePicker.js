@@ -143,52 +143,56 @@ const DeadlinePicker = ({
 
   const SimpleScroller = ({ items, selectedValue, onValueChange, renderItem }) => {
     const scrollRef = useRef();
-    
+    const ITEM_HEIGHT = 50;
+    const CONTAINER_HEIGHT = 200;
+
+    // Initialize scroll position to selected value
     useEffect(() => {
-      if (selectedValue && scrollRef.current) {
+      if (scrollRef.current && selectedValue !== undefined) {
         const selectedIndex = items.findIndex(item => item === selectedValue);
-        if (selectedIndex >= 0) {
-          // Center the selected item in the view
-          const itemHeight = 44; // item height including margin
-          const containerHeight = 200; // simpleScrollerContainer height
-          const centerOffset = (containerHeight / 2) - (itemHeight / 2);
-          const scrollY = Math.max(0, (selectedIndex * itemHeight) - centerOffset);
-          
-          scrollRef.current.scrollTo({
-            y: scrollY,
-            animated: true
-          });
+        if (selectedIndex !== -1) {
+          const scrollToY = selectedIndex * ITEM_HEIGHT;
+          scrollRef.current.scrollTo({ y: scrollToY, animated: false });
         }
       }
-    }, [selectedValue, items]);
+    }, [items, selectedValue]);
+
+    const handleScrollEnd = (event) => {
+      const scrollY = event.nativeEvent.contentOffset.y;
+      const centerIndex = Math.round(scrollY / ITEM_HEIGHT);
+      const clampedIndex = Math.max(0, Math.min(centerIndex, items.length - 1));
+      
+      if (items[clampedIndex] !== selectedValue) {
+        onValueChange(items[clampedIndex]);
+      }
+    };
 
     return (
       <View style={styles.simpleScrollerContainer}>
+        <View style={styles.centerHighlight} />
+        
         <ScrollView 
           ref={scrollRef}
           style={styles.simpleScroller}
           showsVerticalScrollIndicator={false}
+          snapToInterval={ITEM_HEIGHT}
+          decelerationRate="fast"
+          onMomentumScrollEnd={handleScrollEnd}
+          contentContainerStyle={{
+            paddingTop: (CONTAINER_HEIGHT - ITEM_HEIGHT) / 2,
+            paddingBottom: (CONTAINER_HEIGHT - ITEM_HEIGHT) / 2,
+          }}
         >
-          {items.map((item, index) => {
-            const isSelected = item === selectedValue;
-            return (
-              <TouchableOpacity
-                key={index}
-                style={[
-                  styles.scrollerOption,
-                  isSelected && styles.selectedScrollerOption
-                ]}
-                onPress={() => onValueChange(item)}
-              >
-                <Text style={[
-                  styles.scrollerOptionText,
-                  isSelected && styles.selectedScrollerOptionText
-                ]}>
-                  {renderItem ? renderItem(item) : item}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+          {items.map((item, index) => (
+            <View
+              key={index}
+              style={[styles.scrollerItem, { height: ITEM_HEIGHT }]}
+            >
+              <Text style={styles.scrollerItemText}>
+                {renderItem ? renderItem(item) : item}
+              </Text>
+            </View>
+          ))}
         </ScrollView>
       </View>
     );
@@ -642,42 +646,53 @@ const styles = StyleSheet.create({
   simpleScrollerContainer: {
     height: 200,
     width: 80,
+    position: 'relative',
   },
   simpleScroller: {
     flex: 1,
   },
-  scrollerOption: {
-    padding: 8,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 6,
-    marginBottom: 4,
-    alignItems: 'center',
-  },
-  selectedScrollerOption: {
-    backgroundColor: '#007AFF',
+  centerHighlight: {
+    position: 'absolute',
+    top: '50%',
+    left: 0,
+    right: 0,
+    height: 50,
+    backgroundColor: 'rgba(0, 122, 255, 0.1)',
+    borderWidth: 2,
     borderColor: '#007AFF',
+    borderRadius: 8,
+    marginTop: -25,
+    zIndex: 1,
+    pointerEvents: 'none',
   },
-  scrollerOptionText: {
-    fontSize: 16,
+  scrollerItem: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  scrollerItemText: {
+    fontSize: 18,
+    fontWeight: '500',
     color: '#333',
-  },
-  selectedScrollerOptionText: {
-    color: '#fff',
-    fontWeight: 'bold',
+    textAlign: 'center',
   },
   ampmContainer: {
+    height: 200,
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    gap: 0,
   },
   ampmButton: {
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 15,
     borderWidth: 1,
     borderColor: '#ddd',
     borderRadius: 8,
     minWidth: 60,
     alignItems: 'center',
+    height: 50,
+    justifyContent: 'center',
+    marginVertical: 2,
   },
   selectedAmPm: {
     backgroundColor: '#007AFF',

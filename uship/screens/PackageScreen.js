@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 
 // Import new components and utilities
+import ScreenHeader from '../components/ScreenHeader';
 import AddressInput from '../components/AddressInput';
 import DeadlinePicker from '../components/DeadlinePicker';
 import { createOrder } from '../services/orderService';
@@ -171,11 +172,10 @@ export default function PackageScreen() {
     <View style={styles.container}>
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
         {/* Header */}
-        <View style={styles.header}>
-          <Ionicons name="cube-outline" size={32} color="#007AFF" />
-          <Text style={styles.title}>Create Package Order</Text>
-          <Text style={styles.subtitle}>Get your package delivered quickly and safely</Text>
-        </View>
+        <ScreenHeader
+          title="Create a Delivery Request"
+          subtitle="Get your package delivered quickly and safely"
+        />
         
         {/* Addresses Section */}
         <View style={styles.section}>
@@ -355,35 +355,6 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
-  },
-  header: {
-    alignItems: 'center',
-    paddingTop: 20,
-    paddingBottom: 30,
-    paddingHorizontal: 20,
-    backgroundColor: '#fff',
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 5,
-    marginBottom: 20,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#1a1a1a',
-    marginTop: 12,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#666',
-    marginTop: 8,
-    textAlign: 'center',
-    lineHeight: 22,
   },
   section: {
     backgroundColor: '#fff',

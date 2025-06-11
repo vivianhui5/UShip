@@ -10,6 +10,7 @@ import {
   TouchableOpacity
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import ScreenHeader from '../components/ScreenHeader';
 import AddressInput from '../components/AddressInput';
 import NegotiationModal from '../components/NegotiationModal';
 import OrderCard from '../components/OrderCard';
@@ -369,7 +370,7 @@ export default function DeliveryScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Available Deliveries</Text>
+      <ScreenHeader title="Fulfill A Delivery Request" subtitle = "Enter your start and end locations to see delivery requests ranked by route convenience."/>
       
       {/* Collapsible Route Section */}
       <View style={styles.routeSection}>
@@ -377,7 +378,7 @@ export default function DeliveryScreen() {
           style={styles.routeHeader}
           onPress={() => setIsRouteExpanded(!isRouteExpanded)}
         >
-          <Text style={styles.routeSectionTitle}>Your Route (Optional)</Text>
+          <Text style={styles.routeSectionTitle}>Your Route </Text>
           <Text style={styles.arrow}>
             {isRouteExpanded ? '▼' : '▶'}
           </Text>
@@ -385,7 +386,7 @@ export default function DeliveryScreen() {
         
         {isRouteExpanded && (
           <View style={styles.routeContent}>
-            <Text style={styles.routeSubtitle}>Enter your start and end locations to see orders ranked by convenience</Text>
+            <Text style={styles.routeSubtitle}>Enter your start and end locations to see delivery requests ranked by route convenience.</Text>
             
             <AddressInput
               label="From:"
@@ -436,6 +437,7 @@ export default function DeliveryScreen() {
           }
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}
+          style={styles.ordersList}
         />
       )}
 
@@ -455,14 +457,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
-    padding: 20,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 20,
-    textAlign: 'center',
-    color: '#333',
   },
   loadingContainer: {
     flex: 1,
@@ -477,6 +471,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 20,
   },
   emptyText: {
     fontSize: 18,
@@ -491,9 +486,11 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     paddingBottom: 20,
+    paddingHorizontal: 20,
   },
   routeSection: {
     marginBottom: 20,
+    paddingHorizontal: 20,
   },
   routeSectionTitle: {
     fontSize: 18,
@@ -532,5 +529,8 @@ const styles = StyleSheet.create({
   },
   routeContent: {
     marginBottom: 10,
+  },
+  ordersList: {
+    paddingHorizontal: 20,
   },
 }); 

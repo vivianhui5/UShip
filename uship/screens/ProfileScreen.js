@@ -243,8 +243,10 @@ export default function ProfileScreen({ currentUser, onLogout }) {
       
       {order.acceptedBy && (
         <View style={styles.driverInfo}>
-          <Text style={styles.driverLabel}>Driver:</Text>
-          <Text style={styles.driverText}>{order.acceptedBy.driverName}</Text>
+          <View style={styles.driverRow}>
+            <Text style={styles.driverLabel}>Driver:</Text>
+            <Text style={styles.driverText}>{order.acceptedBy.driverName}</Text>
+          </View>
           <Text style={styles.acceptedDateText}>Accepted: {formatDate(order.acceptedAt)}</Text>
         </View>
       )}
@@ -336,7 +338,7 @@ export default function ProfileScreen({ currentUser, onLogout }) {
           onPress={() => setActiveTab('orders')}
         >
           <Text style={[styles.tabText, activeTab === 'orders' && styles.activeTabText]}>
-            My Packages ({myOrders.length})
+            My Package Requests ({myOrders.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -344,7 +346,7 @@ export default function ProfileScreen({ currentUser, onLogout }) {
           onPress={() => setActiveTab('deliveries')}
         >
           <Text style={[styles.tabText, activeTab === 'deliveries' && styles.activeTabText]}>
-            My Deliveries ({myDeliveries.length})
+            My Delivery{'\n'}Tasks ({myDeliveries.length})
           </Text>
         </TouchableOpacity>
       </View>
@@ -624,9 +626,11 @@ const styles = StyleSheet.create({
     color: '#999',
   },
   driverInfo: {
+    marginTop: 5,
+  },
+  driverRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 5,
   },
   driverLabel: {
     fontSize: 14,
@@ -641,6 +645,7 @@ const styles = StyleSheet.create({
   acceptedDateText: {
     fontSize: 14,
     color: '#999',
+    marginTop: 2,
   },
   customerInfo: {
     flexDirection: 'row',

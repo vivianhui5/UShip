@@ -134,10 +134,10 @@ export default function App() {
           tabBarIcon: ({ focused, color, size }) => {
             let iconName;
 
-            if (route.name === 'Package') {
+            if (route.name === 'Request') {
               iconName = focused ? 'cube' : 'cube-outline';
               return <Ionicons name={iconName} size={size} color={color} />;
-            } else if (route.name === 'Delivery') {
+            } else if (route.name === 'Fulfill') {
               iconName = focused ? 'car' : 'car-outline';
               return <Ionicons name={iconName} size={size} color={color} />;
             } else if (route.name === 'Messages') {
@@ -149,17 +149,17 @@ export default function App() {
           },
           tabBarActiveTintColor: '#007AFF',
           tabBarInactiveTintColor: 'gray',
+          headerShown: true,
+          headerTitle: '',
           headerStyle: {
             backgroundColor: '#007AFF',
+            height: 60,
           },
-          headerTintColor: '#fff',
-          headerTitleStyle: {
-            fontWeight: 'bold',
-          },
+          headerShadowVisible: false,
         })}
       >
-        <Tab.Screen name="Package" component={PackageScreen} />
-        <Tab.Screen name="Delivery" component={DeliveryScreen} />
+        <Tab.Screen name="Request" component={PackageScreen} />
+        <Tab.Screen name="Fulfill" component={DeliveryScreen} />
         <Tab.Screen 
           name="Messages" 
           children={() => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} />} 
