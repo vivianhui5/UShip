@@ -1,0 +1,14 @@
+{
+  "name": "uship-test-scripts",
+  "version": "1.0.0",
+  "description": "Test data population scripts for UShip app",
+  "main": "populateTestData.js",
+  "scripts": {
+    "populate": "node populateTestData.js",
+    "cleanup": "node populateTestData.js cleanup"
+  },
+  "dependencies": {
+    "firebase": "^10.7.1"
+  },
+  "type": "commonjs"
+} 
