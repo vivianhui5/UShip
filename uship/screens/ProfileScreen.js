@@ -17,7 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { markOrderAsFulfilled, acceptOrder } from '../services/orderService';
 import { sendCompleteMessage, createOrFindConversation } from '../services/messagingService';
-import { startLiveLocationSharing, stopLiveLocationSharing } from '../services/locationService';
+import { startLiveLocationSharing, stopLiveLocationSharing, requestLocationPermissions, getCurrentLocation, pauseLiveLocationSharing, resumeLiveLocationSharing } from '../services/locationService';
+import LiveLocationTracker from '../components/LiveLocationTracker';
 
 export default function ProfileScreen({ currentUser, onLogout, updateUser, navigation }) {
   const [myOrders, setMyOrders] = useState([]);
@@ -49,6 +50,11 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
   // Location sharing states
   const [locationSharingActive, setLocationSharingActive] = useState({});
   const [startingLocationShare, setStartingLocationShare] = useState({});
+  const [locationSharingPaused, setLocationSharingPaused] = useState({});
+
+  // Customer location tracking states
+  const [showLocationTracker, setShowLocationTracker] = useState({});
+  const [trackingOrderId, setTrackingOrderId] = useState(null);
 
   useEffect(() => {
     if (currentUser) {
@@ -370,6 +376,7 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
             try {
               await stopLiveLocationSharing(delivery.id);
               setLocationSharingActive(prev => ({ ...prev, [delivery.id]: false }));
+              setLocationSharingPaused(prev => ({ ...prev, [delivery.id]: false }));
               
               // Send message to customer about location sharing being stopped
               try {
@@ -408,6 +415,86 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
         }
       ]
     );
+  };
+
+  const handlePauseLocationSharing = async (delivery) => {
+    try {
+      await pauseLiveLocationSharing(delivery.id);
+      setLocationSharingPaused(prev => ({ ...prev, [delivery.id]: true }));
+      
+      // Send message to customer about location sharing being paused
+      try {
+        const conversationId = await createOrFindConversation(
+          delivery.userId,
+          currentUser.id,
+          {
+            name: delivery.userName,
+            email: delivery.userEmail
+          },
+          {
+            name: currentUser.username,
+            email: currentUser.email
+          },
+          delivery.id
+        );
+
+        const messageData = {
+          conversationId: conversationId,
+          senderId: currentUser.id,
+          senderName: currentUser.username,
+          message: `⏸️ Location Sharing Paused\n\nOrder #${delivery.id.slice(-6)}\n\nLive location tracking has been temporarily paused. Your package is still on the way and tracking will resume shortly.`,
+        };
+
+        await sendCompleteMessage(messageData, conversationId);
+      } catch (messageError) {
+        console.error('Error sending location sharing pause message:', messageError);
+      }
+      
+      Alert.alert('Paused', 'Location sharing has been paused. You can resume it anytime.');
+    } catch (error) {
+      console.error('Error pausing location sharing:', error);
+      Alert.alert('Error', 'Failed to pause location sharing. Please try again.');
+    }
+  };
+
+  const handleResumeLocationSharing = async (delivery) => {
+    try {
+      await resumeLiveLocationSharing(delivery.id);
+      setLocationSharingPaused(prev => ({ ...prev, [delivery.id]: false }));
+      
+      // Send message to customer about location sharing being resumed
+      try {
+        const conversationId = await createOrFindConversation(
+          delivery.userId,
+          currentUser.id,
+          {
+            name: delivery.userName,
+            email: delivery.userEmail
+          },
+          {
+            name: currentUser.username,
+            email: currentUser.email
+          },
+          delivery.id
+        );
+
+        const messageData = {
+          conversationId: conversationId,
+          senderId: currentUser.id,
+          senderName: currentUser.username,
+          message: `▶️ Location Sharing Resumed\n\nOrder #${delivery.id.slice(-6)}\n\nLive location tracking has been resumed. You can now see the driver's real-time location again.`,
+        };
+
+        await sendCompleteMessage(messageData, conversationId);
+      } catch (messageError) {
+        console.error('Error sending location sharing resume message:', messageError);
+      }
+      
+      Alert.alert('Resumed', 'Location sharing has been resumed.');
+    } catch (error) {
+      console.error('Error resuming location sharing:', error);
+      Alert.alert('Error', 'Failed to resume location sharing. Please try again.');
+    }
   };
 
   const updateDeliveryStatus = async (delivery, newStatus, alertTitle, customerMessage) => {
@@ -482,6 +569,7 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
         try {
           await stopLiveLocationSharing(selectedDelivery.id);
           setLocationSharingActive(prev => ({ ...prev, [selectedDelivery.id]: false }));
+          setLocationSharingPaused(prev => ({ ...prev, [selectedDelivery.id]: false }));
         } catch (error) {
           console.error('Error stopping location sharing:', error);
           // Continue with fulfillment even if location sharing stop fails
@@ -712,6 +800,43 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
     });
   };
 
+  const testLocationPermissions = async () => {
+    try {
+      Alert.alert('Testing Location', 'Checking location permissions and services...');
+      
+      // Test location permissions
+      const permissions = await requestLocationPermissions();
+      console.log('Location permissions:', permissions);
+      
+      // Test getting current location
+      const location = await getCurrentLocation();
+      console.log('Current location:', location);
+      
+      Alert.alert(
+        'Location Test Success!',
+        `Permissions: ${JSON.stringify(permissions)}\n\nLocation: ${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}\n\nAccuracy: ±${Math.round(location.accuracy)}m`,
+        [{ text: 'OK' }]
+      );
+    } catch (error) {
+      console.error('Location test failed:', error);
+      Alert.alert(
+        'Location Test Failed',
+        `Error: ${error.message}\n\nPlease check your device settings and ensure location services are enabled.`,
+        [{ text: 'OK' }]
+      );
+    }
+  };
+
+  const handleShowLocationTracker = (order) => {
+    setTrackingOrderId(order.id);
+    setShowLocationTracker(prev => ({ ...prev, [order.id]: true }));
+  };
+
+  const handleHideLocationTracker = (orderId) => {
+    setShowLocationTracker(prev => ({ ...prev, [orderId]: false }));
+    setTrackingOrderId(null);
+  };
+
   const renderOrderItem = ({ item: order }) => (
     <View style={styles.orderCard}>
       <View style={styles.orderHeader}>
@@ -779,6 +904,43 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
             </TouchableOpacity>
           </View>
           <Text style={styles.acceptedDateText}>Accepted: {formatDate(order.acceptedAt)}</Text>
+          
+          {/* Live Location Tracking for Customer */}
+          {order.status === 'on-the-way' && (
+            <View style={styles.locationTrackingSection}>
+              <View style={styles.locationTrackingHeader}>
+                <Ionicons name="location" size={16} color="#007AFF" />
+                <Text style={styles.locationTrackingTitle}>Live Tracking Available</Text>
+              </View>
+              
+              {!showLocationTracker[order.id] ? (
+                <TouchableOpacity
+                  style={styles.trackLocationButton}
+                  onPress={() => handleShowLocationTracker(order)}
+                >
+                  <Ionicons name="navigate-outline" size={20} color="#fff" />
+                  <Text style={styles.trackLocationButtonText}>Track Driver Location</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.locationTrackerContainer}>
+                  <TouchableOpacity
+                    style={styles.hideLocationButton}
+                    onPress={() => handleHideLocationTracker(order.id)}
+                  >
+                    <Ionicons name="eye-off-outline" size={16} color="#666" />
+                    <Text style={styles.hideLocationButtonText}>Hide Tracker</Text>
+                  </TouchableOpacity>
+                  
+                  <LiveLocationTracker 
+                    orderId={order.id}
+                    pickupCoords={order.pickupCoords}
+                    destinationCoords={order.destinationCoords}
+                    compact={true}
+                  />
+                </View>
+              )}
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -887,7 +1049,12 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
                     color={locationSharingActive[delivery.id] ? "#28a745" : "#666"} 
                   />
                   <Text style={[styles.locationStatusText, locationSharingActive[delivery.id] && styles.locationActiveText]}>
-                    {locationSharingActive[delivery.id] ? 'Live location sharing active' : 'Location sharing inactive'}
+                    {locationSharingPaused[delivery.id] 
+                      ? 'Location sharing paused' 
+                      : locationSharingActive[delivery.id] 
+                        ? 'Live location sharing active' 
+                        : 'Location sharing inactive'
+                    }
                   </Text>
                 </View>
                 
@@ -895,11 +1062,20 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
                 <View style={styles.onTheWayButtons}>
                   {locationSharingActive[delivery.id] && (
                     <TouchableOpacity
-                      style={styles.stopLocationButton}
-                      onPress={() => handleStopLocationSharing(delivery)}
+                      style={locationSharingPaused[delivery.id] ? styles.resumeLocationButton : styles.pauseLocationButton}
+                      onPress={() => locationSharingPaused[delivery.id] 
+                        ? handleResumeLocationSharing(delivery) 
+                        : handlePauseLocationSharing(delivery)
+                      }
                     >
-                      <Ionicons name="location-outline" size={16} color="#FF3B30" />
-                      <Text style={styles.stopLocationButtonText}>Stop Sharing</Text>
+                      <Ionicons 
+                        name={locationSharingPaused[delivery.id] ? "play-outline" : "pause-outline"} 
+                        size={16} 
+                        color="#fff" 
+                      />
+                      <Text style={styles.locationActionButtonText}>
+                        {locationSharingPaused[delivery.id] ? 'Resume' : 'Pause'}
+                      </Text>
                     </TouchableOpacity>
                   )}
                   
@@ -1100,6 +1276,15 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
 
       {/* Options Section */}
       <View style={styles.optionsSection}>
+        <TouchableOpacity 
+          style={styles.option}
+          onPress={testLocationPermissions}
+        >
+          <Ionicons name="location-outline" size={20} color="#007AFF" />
+          <Text style={[styles.optionText, { color: '#007AFF' }]}>Test Location Permissions</Text>
+          <Ionicons name="chevron-forward" size={20} color="#ccc" />
+        </TouchableOpacity>
+        
         <TouchableOpacity 
           style={styles.option}
           onPress={handleEditProfile}
@@ -2076,18 +2261,79 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     marginTop: 8,
   },
-  stopLocationButton: {
+  pauseLocationButton: {
     backgroundColor: '#FF3B30',
+    flexDirection: 'row',
+    alignItems: 'center',
     padding: 8,
     borderRadius: 4,
     marginRight: 8,
   },
-  stopLocationButtonText: {
+  resumeLocationButton: {
+    backgroundColor: '#28a745',
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 8,
+    borderRadius: 4,
+    marginRight: 8,
+  },
+  locationActionButtonText: {
     fontSize: 14,
     fontWeight: 'bold',
     color: '#fff',
+    marginLeft: 4,
   },
   buttonDisabled: {
     backgroundColor: '#ccc',
+  },
+  locationTrackingSection: {
+    marginTop: 10,
+    padding: 10,
+    backgroundColor: '#f8f9ff',
+    borderRadius: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#007AFF',
+  },
+  locationTrackingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  locationTrackingTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#007AFF',
+    marginLeft: 8,
+  },
+  trackLocationButton: {
+    backgroundColor: '#007AFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 10,
+    borderRadius: 6,
+  },
+  trackLocationButtonText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginLeft: 8,
+  },
+  locationTrackerContainer: {
+    marginTop: 8,
+  },
+  hideLocationButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 6,
+    borderRadius: 4,
+    backgroundColor: '#f0f0f0',
+    alignSelf: 'flex-end',
+    marginBottom: 8,
+  },
+  hideLocationButtonText: {
+    fontSize: 12,
+    color: '#666',
+    marginLeft: 4,
   },
 }); 

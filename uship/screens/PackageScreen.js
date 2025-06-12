@@ -113,6 +113,20 @@ export default function PackageScreen() {
         destinationAddress: formData.destinationAddress,
         destinationDetails: formData.destinationDetails,
         
+        // Extract coordinates from address details
+        ...(formData.pickupDetails && formData.pickupDetails.lat && formData.pickupDetails.lon && {
+          pickupCoords: {
+            lat: formData.pickupDetails.lat,
+            lon: formData.pickupDetails.lon
+          }
+        }),
+        ...(formData.destinationDetails && formData.destinationDetails.lat && formData.destinationDetails.lon && {
+          destinationCoords: {
+            lat: formData.destinationDetails.lat,
+            lon: formData.destinationDetails.lon
+          }
+        }),
+        
         // Package information
         length: parseFloat(formData.length),
         width: parseFloat(formData.width),
@@ -132,7 +146,6 @@ export default function PackageScreen() {
 
       console.log('Creating order with data:', orderData);
       const orderId = await createOrder(orderData);
-      console.log('Order created successfully with ID:', orderId);
 
       Alert.alert(
         'Success!', 

@@ -5,6 +5,7 @@ import { doc, updateDoc, onSnapshot, collection, addDoc } from 'firebase/firesto
 
 const LOCATION_TASK_NAME = 'background-location-task';
 let locationSubscription = null;
+let isPaused = false;
 
 // Define the background task for location tracking
 TaskManager.defineTask(LOCATION_TASK_NAME, ({ data, error }) => {
@@ -21,16 +22,25 @@ TaskManager.defineTask(LOCATION_TASK_NAME, ({ data, error }) => {
 
 export const requestLocationPermissions = async () => {
   try {
-    // Request foreground permissions
+    console.log('Requesting location permissions...');
+    
+    // Request foreground permissions first
     const { status: foregroundStatus } = await Location.requestForegroundPermissionsAsync();
+    console.log('Foreground permission status:', foregroundStatus);
+    
     if (foregroundStatus !== 'granted') {
-      throw new Error('Foreground location permission not granted');
+      throw new Error('Location permission is required for live tracking. Please enable location access in your device settings.');
     }
 
-    // Request background permissions for continuous tracking
-    const { status: backgroundStatus } = await Location.requestBackgroundPermissionsAsync();
-    if (backgroundStatus !== 'granted') {
-      console.warn('Background location permission not granted - will use foreground only');
+    // Request background permissions for continuous tracking (optional)
+    let backgroundStatus = 'denied';
+    try {
+      const backgroundResult = await Location.requestBackgroundPermissionsAsync();
+      backgroundStatus = backgroundResult.status;
+      console.log('Background permission status:', backgroundStatus);
+    } catch (backgroundError) {
+      console.warn('Background location permission request failed:', backgroundError.message);
+      // Continue without background permissions
     }
 
     return {
@@ -39,7 +49,7 @@ export const requestLocationPermissions = async () => {
     };
   } catch (error) {
     console.error('Error requesting location permissions:', error);
-    throw error;
+    throw new Error(`Location permission error: ${error.message}`);
   }
 };
 
@@ -47,11 +57,19 @@ export const startLiveLocationSharing = async (orderId, driverId) => {
   try {
     console.log('Starting live location sharing for order:', orderId);
     
+    // Check if location services are available
+    const isAvailable = await Location.hasServicesEnabledAsync();
+    if (!isAvailable) {
+      throw new Error('Location services are disabled. Please enable location services in your device settings.');
+    }
+    
     // Request permissions first
     const permissions = await requestLocationPermissions();
     if (!permissions.foreground) {
-      throw new Error('Location permission required for live tracking');
+      throw new Error('Location permission is required for live tracking. Please enable location access in your device settings.');
     }
+
+    console.log('Starting location tracking with permissions:', permissions);
 
     // Start watching position with high accuracy
     locationSubscription = await Location.watchPositionAsync(
@@ -62,6 +80,18 @@ export const startLiveLocationSharing = async (orderId, driverId) => {
       },
       async (location) => {
         try {
+          console.log('Location update received:', {
+            lat: location.coords.latitude,
+            lng: location.coords.longitude,
+            accuracy: location.coords.accuracy
+          });
+
+          // Skip location updates if paused
+          if (isPaused) {
+            console.log('Location sharing is paused, skipping update');
+            return;
+          }
+
           // Update the order document with current location
           const orderRef = doc(db, 'orders', orderId);
           await updateDoc(orderRef, {
@@ -73,7 +103,8 @@ export const startLiveLocationSharing = async (orderId, driverId) => {
               speed: location.coords.speed,
               heading: location.coords.heading
             },
-            lastLocationUpdate: new Date()
+            lastLocationUpdate: new Date(),
+            locationSharingActive: true
           });
 
           // Also add to location history for tracking
@@ -91,21 +122,25 @@ export const startLiveLocationSharing = async (orderId, driverId) => {
             }
           });
 
-          console.log('Location updated:', {
-            lat: location.coords.latitude,
-            lng: location.coords.longitude,
-            accuracy: location.coords.accuracy
-          });
         } catch (error) {
-          console.error('Error updating location:', error);
+          console.error('Error updating location in Firebase:', error);
         }
       }
     );
 
+    console.log('Location sharing started successfully');
     return true;
   } catch (error) {
     console.error('Error starting location sharing:', error);
-    throw error;
+    
+    // Provide more specific error messages
+    if (error.message.includes('NSLocation')) {
+      throw new Error('Location permissions not configured. Please restart the app or check your device settings.');
+    } else if (error.message.includes('permission')) {
+      throw new Error('Location permission denied. Please enable location access in your device settings and try again.');
+    } else {
+      throw new Error(`Failed to start location sharing: ${error.message}`);
+    }
   }
 };
 
@@ -127,9 +162,52 @@ export const stopLiveLocationSharing = async (orderId) => {
       locationSharingActive: false
     });
 
+    isPaused = false;
     return true;
   } catch (error) {
     console.error('Error stopping location sharing:', error);
+    throw error;
+  }
+};
+
+export const pauseLiveLocationSharing = async (orderId) => {
+  try {
+    console.log('Pausing live location sharing for order:', orderId);
+    
+    // Set paused flag but keep subscription active
+    isPaused = true;
+
+    // Update the order to indicate paused status
+    const orderRef = doc(db, 'orders', orderId);
+    await updateDoc(orderRef, {
+      locationSharingPaused: true,
+      lastLocationUpdate: new Date(),
+    });
+
+    return true;
+  } catch (error) {
+    console.error('Error pausing location sharing:', error);
+    throw error;
+  }
+};
+
+export const resumeLiveLocationSharing = async (orderId) => {
+  try {
+    console.log('Resuming live location sharing for order:', orderId);
+    
+    // Clear paused flag
+    isPaused = false;
+
+    // Update the order to indicate resumed status
+    const orderRef = doc(db, 'orders', orderId);
+    await updateDoc(orderRef, {
+      locationSharingPaused: false,
+      lastLocationUpdate: new Date(),
+    });
+
+    return true;
+  } catch (error) {
+    console.error('Error resuming location sharing:', error);
     throw error;
   }
 };
@@ -141,7 +219,7 @@ export const subscribeToDriverLocation = (orderId, callback) => {
     if (doc.exists()) {
       const data = doc.data();
       if (data.driverLocation) {
-        callback(data.driverLocation);
+        callback(data.driverLocation, data.locationSharingPaused || false);
       }
     }
   });
@@ -186,7 +264,9 @@ export const calculateDistance = (lat1, lon1, lat2, lon2) => {
 };
 
 export const getEstimatedArrivalTime = (driverLocation, destinationCoords, averageSpeed = 50) => {
-  if (!driverLocation || !destinationCoords) return null;
+  if (!driverLocation || !destinationCoords) {
+    return null;
+  }
   
   const distance = calculateDistance(
     driverLocation.latitude,
@@ -202,9 +282,11 @@ export const getEstimatedArrivalTime = (driverLocation, destinationCoords, avera
   const eta = new Date();
   eta.setMinutes(eta.getMinutes() + timeInMinutes);
   
-  return {
+  const result = {
     distance: distance,
     estimatedMinutes: timeInMinutes,
     estimatedArrival: eta
   };
+  
+  return result;
 }; 
