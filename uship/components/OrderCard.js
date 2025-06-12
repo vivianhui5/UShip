@@ -18,15 +18,15 @@ const OrderCard = ({
         <Text style={styles.dateText}>Created: {formatDate(order.createdAt)}</Text>
       </View>
 
-      {/* Distance Information */}
-      {showDistance && order.extraDistance !== undefined && order.extraDistance < 999999 && (
-        <View style={styles.distanceSection}>
-          <Text style={styles.distanceLabel}>Extra Distance:</Text>
-          <Text style={[styles.distanceText, { 
-            color: order.extraDistance <= 10 ? '#28a745' : 
-                  order.extraDistance <= 25 ? '#FFA500' : '#dc3545' 
+      {/* Time Information */}
+      {showDistance && order.extraTime !== undefined && order.extraTime < 999999 && (
+        <View style={styles.timeSection}>
+          <Text style={styles.timeLabel}>Extra Driving Time:</Text>
+          <Text style={[styles.timeText, { 
+            color: order.extraTime <= 15 ? '#28a745' : 
+                  order.extraTime <= 30 ? '#FFA500' : '#dc3545' 
           }]}>
-            +{order.extraDistance.toFixed(1)} miles
+            +{Math.round(order.extraTime)} min
           </Text>
         </View>
       )}
@@ -202,16 +202,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: 'bold',
   },
-  distanceSection: {
+  timeSection: {
     marginBottom: 8,
   },
-  distanceLabel: {
+  timeLabel: {
     fontSize: 12,
     fontWeight: '600',
     color: '#666',
     marginBottom: 2,
   },
-  distanceText: {
+  timeText: {
     fontSize: 14,
     fontWeight: 'bold',
   },

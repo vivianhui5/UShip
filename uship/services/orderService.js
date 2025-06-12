@@ -212,4 +212,25 @@ export const resetOrderToUnfulfilled = async (orderId) => {
     console.error('Error resetting order:', error);
     throw error;
   }
+};
+
+/**
+ * Mark order as fulfilled (driver completing delivery)
+ * @param {string} orderId - Order ID
+ * @param {string} driverId - Driver ID marking as fulfilled
+ * @returns {Promise<void>}
+ */
+export const markOrderAsFulfilled = async (orderId, driverId) => {
+  try {
+    const orderRef = doc(db, 'orders', orderId);
+    await updateDoc(orderRef, {
+      status: 'fulfilled',
+      fulfilledBy: driverId,
+      fulfilledAt: new Date(),
+      updatedAt: new Date()
+    });
+  } catch (error) {
+    console.error('Error marking order as fulfilled:', error);
+    throw error;
+  }
 }; 

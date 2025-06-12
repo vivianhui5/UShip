@@ -137,7 +137,7 @@ const NegotiationModal = ({
               <View style={styles.radioContent}>
                 <Text style={styles.radioTitle}>Accept as-is</Text>
                 <Text style={styles.radioSubtitle}>
-                  Accept the order with current terms: ${order.bidPrice}
+                  Immediately accept the order with current terms: ${order.bidPrice}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -211,7 +211,9 @@ const NegotiationModal = ({
             style={styles.submitButton}
             onPress={handleSubmit}
           >
-            <Text style={styles.submitButtonText}>Send Offer</Text>
+            <Text style={styles.submitButtonText}>
+              {negotiationType === 'accept' ? 'Accept Order' : 'Send Counter-Offer'}
+            </Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>

@@ -4,7 +4,7 @@ import {
   Text, 
   TextInput, 
   TouchableOpacity, 
-  FlatList, 
+  ScrollView, 
   StyleSheet 
 } from 'react-native';
 import { createDebouncedAddressSearch } from '../utils/addressUtils';
@@ -53,15 +53,6 @@ const AddressInput = ({
     setSuggestions([]);
   };
 
-  const renderSuggestionItem = ({ item }) => (
-    <TouchableOpacity
-      style={styles.suggestionItem}
-      onPress={() => handleSelectSuggestion(item)}
-    >
-      <Text style={styles.suggestionText}>{item.display_name}</Text>
-    </TouchableOpacity>
-  );
-
   return (
     <View style={[styles.container, style]}>
       {label && (
@@ -80,13 +71,21 @@ const AddressInput = ({
       
       {showSuggestions && suggestions.length > 0 && (
         <View style={styles.suggestionsContainer}>
-          <FlatList
-            data={suggestions.slice(0, maxSuggestions)}
-            keyExtractor={(item) => item.place_id}
-            renderItem={renderSuggestionItem}
+          <ScrollView
             style={styles.suggestionsList}
             keyboardShouldPersistTaps="handled"
-          />
+            nestedScrollEnabled={true}
+          >
+            {suggestions.slice(0, maxSuggestions).map((item) => (
+              <TouchableOpacity
+                key={item.place_id}
+                style={styles.suggestionItem}
+                onPress={() => handleSelectSuggestion(item)}
+              >
+                <Text style={styles.suggestionText}>{item.display_name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
       )}
     </View>
@@ -115,8 +114,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   suggestionsContainer: {
-    position: 'relative',
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
     zIndex: 1000,
+    elevation: 5,
   },
   suggestionsList: {
     maxHeight: 200,

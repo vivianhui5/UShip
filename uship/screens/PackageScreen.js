@@ -169,8 +169,11 @@ export default function PackageScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+    <KeyboardAvoidingView 
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} nestedScrollEnabled={true}>
         {/* Header */}
         <ScreenHeader
           title="Create a Delivery Request"
@@ -220,7 +223,7 @@ export default function PackageScreen() {
             <Text style={styles.sectionTitle}>Package Details</Text>
           </View>
           
-          <Text style={styles.dimensionsTitle}>📏 Package Dimensions</Text>
+          <Text style={styles.dimensionsTitle}>Package Dimensions</Text>
           <View style={styles.dimensionsRow}>
             <View style={styles.dimensionInput}>
               <Text style={styles.dimensionLabel}>Length</Text>
@@ -260,7 +263,7 @@ export default function PackageScreen() {
           </View>
           
           <View style={styles.inputContainer}>
-            <Text style={styles.inputLabel}>⚖️ Package Weight</Text>
+            <Text style={styles.inputLabel}>Package Weight</Text>
             <View style={styles.weightContainer}>
               <TextInput
                 style={[styles.input, styles.weightInput]}
@@ -282,7 +285,7 @@ export default function PackageScreen() {
           </View>
           
           <View style={styles.inputContainer}>
-            <Text style={styles.inputLabel}>💰 How much are you willing to pay?</Text>
+            <Text style={styles.inputLabel}>How much are you willing to pay?</Text>
             <View style={styles.priceContainer}>
               <Text style={styles.dollarSign}>$</Text>
               <TextInput
@@ -344,7 +347,7 @@ export default function PackageScreen() {
 
         <View style={styles.bottomPadding} />
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

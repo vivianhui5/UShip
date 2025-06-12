@@ -267,7 +267,7 @@ const DeadlinePicker = ({
         
         {!hasDeadline && (
           <Text style={styles.helperText}>
-            💡 Setting a deadline helps drivers prioritize your delivery
+            Setting a deadline helps drivers prioritize your delivery.
           </Text>
         )}
       </View>

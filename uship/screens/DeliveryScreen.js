@@ -9,6 +9,7 @@ import {
   ScrollView,
   TouchableOpacity
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenHeader from '../components/ScreenHeader';
 import AddressInput from '../components/AddressInput';
@@ -20,6 +21,7 @@ import { sendCompleteMessage, createOrFindConversation } from '../services/messa
 import { acceptOrder } from '../services/orderService';
 
 export default function DeliveryScreen() {
+  const navigation = useNavigation();
   const [availableOrders, setAvailableOrders] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -36,6 +38,7 @@ export default function DeliveryScreen() {
   const [selectedDestination, setSelectedDestination] = useState(null);
   const [ordersWithDistance, setOrdersWithDistance] = useState([]);
   const [loadingDistances, setLoadingDistances] = useState(false);
+  const [filteringStats, setFilteringStats] = useState({ processed: 0, total: 0 });
   
   // Cache for coordinates to avoid repeated API calls
   const [coordinateCache, setCoordinateCache] = useState({});
@@ -147,20 +150,42 @@ export default function DeliveryScreen() {
     if (!selectedStart || !selectedDestination) return;
     
     setLoadingDistances(true);
+    setFilteringStats({ processed: 0, total: availableOrders.length });
     
     try {
+      // Automatically determine deviation distance based on number of orders
+      // Use stricter filtering when there are many orders to avoid expensive calculations
+      let autoDeviationMiles;
+      if (availableOrders.length > 100) {
+        autoDeviationMiles = 10; // Stricter filtering for large datasets
+      } else if (availableOrders.length > 50) {
+        autoDeviationMiles = 15; // Medium filtering
+      } else {
+        autoDeviationMiles = 25; // More lenient for smaller datasets
+      }
+      
       const ordersWithDistanceData = await calculateOrderDistances(
         availableOrders,
         selectedStart,
         selectedDestination,
         coordinateCache,
-        setCoordinateCache
+        setCoordinateCache,
+        autoDeviationMiles
       );
+      
+      // Calculate filtering statistics
+      const processedOrders = ordersWithDistanceData.filter(order => !order.filteredOut);
+      setFilteringStats({ 
+        processed: processedOrders.length, 
+        total: availableOrders.length,
+        deviationUsed: autoDeviationMiles
+      });
       
       setOrdersWithDistance(ordersWithDistanceData);
     } catch (error) {
       console.error('Error calculating order distances:', error);
       setOrdersWithDistance(availableOrders);
+      setFilteringStats({ processed: 0, total: availableOrders.length });
     }
     
     setLoadingDistances(false);
@@ -183,13 +208,13 @@ export default function DeliveryScreen() {
 
   const handleNegotiationSubmit = async (negotiationData) => {
     try {
-      if (negotiationData.negotiationType === 'accept') {
-        // Accept as-is
+      if (negotiationData.type === 'accept') {
+        // Accept as-is - immediately accept the order
         await handleAcceptOrder(selectedOrder);
       } else {
-        // Send negotiation message
+        // Send negotiation message - requires customer approval
         await sendNegotiationMessage(selectedOrder, negotiationData);
-        Alert.alert('Success', 'Your negotiation proposal has been sent to the customer!');
+        Alert.alert('Success', 'Your counter-offer has been sent to the customer and they will need to approve it!');
       }
       
       setShowNegotiationModal(false);
@@ -216,19 +241,12 @@ export default function DeliveryScreen() {
         order.id
       );
 
-      // Create negotiation message
-      const hasChanges = 
-        proposalData.pickupAddress !== order.pickupAddress ||
-        proposalData.destinationAddress !== order.destinationAddress ||
-        proposalData.proposedPrice !== order.bidPrice;
-
-      const messageText = hasChanges 
-        ? `💼 Counter-offer for Order #${order.id.slice(-6)}:\n\n` +
-          `Pickup: ${proposalData.pickupAddress}\n` +
-          `Destination: ${proposalData.destinationAddress}\n` +
-          `Price: $${proposalData.proposedPrice}\n\n` +
-          `Do you accept these terms?`
-        : `✅ I accept your order #${order.id.slice(-6)} as-is for $${order.bidPrice}`;
+      // Create counter-offer message (this function should only be called for counter-offers)
+      const messageText = `💼 Counter-offer for Order #${order.id.slice(-6)}:\n\n` +
+        `Pickup: ${proposalData.pickupAddress}\n` +
+        `Destination: ${proposalData.destinationAddress}\n` +
+        `Price: $${proposalData.proposedPrice}\n\n` +
+        `Do you accept these terms?`;
 
       // Send negotiation message
       const messageData = {
@@ -289,7 +307,16 @@ export default function DeliveryScreen() {
           'Success!', 
           'Order accepted successfully!\n\nA conversation has been created with the customer. Check the Messages tab to coordinate pickup and delivery.',
           [
-            { text: 'View Messages', onPress: () => {} },
+            { 
+              text: 'View Messages', 
+              onPress: () => {
+                navigation.navigate('Messages', { 
+                  conversationId: conversationId,
+                  otherUserName: order.userName,
+                  fromProfile: true
+                });
+              } 
+            },
             { text: 'OK', style: 'default' }
           ]
         );
@@ -334,7 +361,7 @@ export default function DeliveryScreen() {
         conversationId: conversationId,
         senderId: driver.driverId,
         senderName: driver.driverName,
-        message: `Hi! I've accepted your delivery order and will handle the pickup from ${customer.pickupAddress} to ${customer.destinationAddress}. Let me know when you're ready!`,
+        message: `Hi! I've accepted your delivery order and will handle the pickup from ${customer.pickupAddress} to ${customer.destinationAddress}. Let's discuss a pick up time!'`,
       };
 
       await sendCompleteMessage(messageData, conversationId);
@@ -370,7 +397,7 @@ export default function DeliveryScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Fulfill A Delivery Request" subtitle = "Enter your start and end locations to see delivery requests ranked by route convenience."/>
+      <ScreenHeader title="Fulfill A Delivery Request" subtitle="Enter your start and end locations to see delivery requests ranked by driving time to your route."/>
       
       {/* Collapsible Route Section */}
       <View style={styles.routeSection}>
@@ -386,7 +413,7 @@ export default function DeliveryScreen() {
         
         {isRouteExpanded && (
           <View style={styles.routeContent}>
-            <Text style={styles.routeSubtitle}>Enter your start and end locations to see delivery requests ranked by route convenience.</Text>
+            <Text style={styles.routeSubtitle}>Enter your start and end locations to see delivery requests ranked by driving time convenience.</Text>
             
             <AddressInput
               label="From:"
@@ -407,13 +434,21 @@ export default function DeliveryScreen() {
             />
 
             {loadingDistances && (
-              <Text style={styles.calculatingText}>📍 Calculating distances...</Text>
+              <Text style={styles.calculatingText}>⏱️ Calculating driving times...</Text>
             )}
           </View>
         )}
 
         {selectedStart && selectedDestination && !loadingDistances && (
-          <Text style={styles.routeSetText}>✅ Orders ranked by convenience for your route</Text>
+          <View style={styles.routeStatsContainer}>
+            <Text style={styles.routeSetText}>✅ Orders ranked by driving time convenience</Text>
+            {filteringStats.total > 0 && (
+              <Text style={styles.filterStatsText}>
+                📊 Processed {filteringStats.processed} of {filteringStats.total} orders 
+                ({((filteringStats.processed / filteringStats.total) * 100).toFixed(0)}% within {filteringStats.deviationUsed || 15} mile auto-range)
+              </Text>
+            )}
+          </View>
         )}
       </View>
       
@@ -531,6 +566,15 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   ordersList: {
-    paddingHorizontal: 20,
+  },
+  routeStatsContainer: {
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  filterStatsText: {
+    fontSize: 12,
+    color: '#666',
+    textAlign: 'center',
+    marginTop: 5,
   },
 }); 

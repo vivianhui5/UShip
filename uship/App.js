@@ -115,6 +115,15 @@ export default function App() {
     }
   };
 
+  const updateUser = async (updatedUser) => {
+    try {
+      await AsyncStorage.setItem('currentUser', JSON.stringify(updatedUser));
+      setCurrentUser(updatedUser);
+    } catch (error) {
+      console.error('Error updating user:', error);
+    }
+  };
+
   if (loading) {
     return null; // You could add a loading screen here
   }
@@ -162,11 +171,11 @@ export default function App() {
         <Tab.Screen name="Fulfill" component={DeliveryScreen} />
         <Tab.Screen 
           name="Messages" 
-          children={() => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} />} 
+          children={({ route, navigation }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} route={route} navigation={navigation} />} 
         />
         <Tab.Screen 
           name="Profile" 
-          children={() => <ProfileScreen currentUser={currentUser} onLogout={handleLogout} />} 
+          children={({ navigation }) => <ProfileScreen currentUser={currentUser} onLogout={handleLogout} updateUser={updateUser} navigation={navigation} />} 
         />
       </Tab.Navigator>
     </NavigationContainer>

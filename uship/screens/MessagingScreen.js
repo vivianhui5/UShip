@@ -34,7 +34,7 @@ import {
   resetOrderToUnfulfilled 
 } from '../services/orderService';
 
-export default function MessagingScreen({ onUnreadCountChange }) {
+export default function MessagingScreen({ onUnreadCountChange, route, navigation }) {
   const [conversations, setConversations] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -68,6 +68,20 @@ export default function MessagingScreen({ onUnreadCountChange }) {
       loadConversations();
     }
   }, [currentUser]);
+
+  // Handle navigation to specific conversation
+  useEffect(() => {
+    if (route?.params?.conversationId && conversations.length > 0 && !showChatModal) {
+      const targetConversation = conversations.find(conv => conv.id === route.params.conversationId);
+      if (targetConversation) {
+        openChat(targetConversation);
+        // Clear the navigation params after opening to prevent auto-opening on future Messages tab access
+        if (navigation && navigation.setParams) {
+          navigation.setParams({ conversationId: undefined, fromProfile: undefined });
+        }
+      }
+    }
+  }, [route?.params?.conversationId, conversations, showChatModal]);
 
   const loadCurrentUser = async () => {
     try {
@@ -495,9 +509,7 @@ export default function MessagingScreen({ onUnreadCountChange }) {
           <View style={styles.chatHeader}>
             <TouchableOpacity
               style={styles.backButton}
-              onPress={() => {
-                setShowChatModal(false);
-              }}
+              onPress={() => setShowChatModal(false)}
             >
               <Ionicons name="arrow-back" size={24} color="#007AFF" />
             </TouchableOpacity>
