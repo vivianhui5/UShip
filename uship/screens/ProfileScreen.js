@@ -19,6 +19,7 @@ import { markOrderAsFulfilled, acceptOrder } from '../services/orderService';
 import { sendCompleteMessage, createOrFindConversation } from '../services/messagingService';
 import { startLiveLocationSharing, stopLiveLocationSharing, requestLocationPermissions, getCurrentLocation, pauseLiveLocationSharing, resumeLiveLocationSharing } from '../services/locationService';
 import LiveLocationTracker from '../components/LiveLocationTracker';
+import PaymentMethodsModal from '../components/PaymentMethodsModal';
 
 export default function ProfileScreen({ currentUser, onLogout, updateUser, navigation }) {
   const [myOrders, setMyOrders] = useState([]);
@@ -46,6 +47,9 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
     phoneNumber: '',
     role: ''
   });
+
+  // Payment methods modal state
+  const [showPaymentMethodsModal, setShowPaymentMethodsModal] = useState(false);
 
   // Location sharing states
   const [locationSharingActive, setLocationSharingActive] = useState({});
@@ -610,7 +614,7 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
       
       Alert.alert(
         'Delivery Complete!',
-        'Package has been marked as delivered successfully. Great job!\n\nLive location sharing has been stopped and a completion notification has been sent to the customer.',
+        `Package has been marked as delivered successfully. Great job!${selectedDelivery.bidPrice ? `\n\n💰 Payment of $${selectedDelivery.bidPrice} has been transferred to your account.` : ''}\n\nLive location sharing has been stopped and a completion notification has been sent to the customer.`,
         [
           {
             text: 'OK',
@@ -798,6 +802,10 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
       phoneNumber: '',
       role: ''
     });
+  };
+
+  const handleOpenPaymentMethods = () => {
+    setShowPaymentMethodsModal(true);
   };
 
   const testLocationPermissions = async () => {
@@ -1303,13 +1311,8 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
           <Ionicons name="chevron-forward" size={20} color="#ccc" />
         </TouchableOpacity>
         
-        <TouchableOpacity style={styles.option}>
-          <Ionicons name="settings-outline" size={20} color="#666" />
-          <Text style={styles.optionText}>Delivery Settings</Text>
-          <Ionicons name="chevron-forward" size={20} color="#ccc" />
-        </TouchableOpacity>
-        
-        <TouchableOpacity style={styles.option}>
+       
+        <TouchableOpacity style={styles.option} onPress={handleOpenPaymentMethods}>
           <Ionicons name="card-outline" size={20} color="#666" />
           <Text style={styles.optionText}>Payment Methods</Text>
           <Ionicons name="chevron-forward" size={20} color="#ccc" />
@@ -1609,6 +1612,13 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Payment Methods Modal */}
+      <PaymentMethodsModal
+        visible={showPaymentMethodsModal}
+        onClose={() => setShowPaymentMethodsModal(false)}
+        currentUser={currentUser}
+      />
     </ScrollView>
   );
 }

@@ -7,8 +7,10 @@ import {
   updateDoc, 
   query, 
   where,
-  orderBy 
+  orderBy,
+  getDoc
 } from 'firebase/firestore';
+import { transferToDriver } from './paymentService';
 
 /**
  * Get all orders
@@ -222,15 +224,197 @@ export const resetOrderToUnfulfilled = async (orderId) => {
  */
 export const markOrderAsFulfilled = async (orderId, driverId) => {
   try {
+    // First, get the order details to access pricing information
     const orderRef = doc(db, 'orders', orderId);
+    const orderSnapshot = await getDoc(orderRef);
+    
+    if (!orderSnapshot.exists()) {
+      throw new Error('Order not found');
+    }
+    
+    const orderData = orderSnapshot.data();
+    
+    // Update order status first
     await updateDoc(orderRef, {
       status: 'fulfilled',
       fulfilledBy: driverId,
       fulfilledAt: new Date(),
       updatedAt: new Date()
     });
+    
+    // Transfer payment to driver if order has a bid price
+    if (orderData.bidPrice && orderData.bidPrice > 0) {
+      try {
+        console.log(`Transferring $${orderData.bidPrice} to driver ${driverId} for order ${orderId}`);
+        
+        const transfer = await transferToDriver(
+          driverId,
+          orderData.bidPrice,
+          orderId,
+          {
+            customerUserId: orderData.userId,
+            orderType: 'delivery',
+            pickupAddress: orderData.pickupAddress,
+            destinationAddress: orderData.destinationAddress,
+            completedAt: new Date().toISOString()
+          }
+        );
+        
+        // Update order with transfer information
+        await updateDoc(orderRef, {
+          paymentTransfer: {
+            transferId: transfer.id,
+            amount: orderData.bidPrice,
+            transferredAt: new Date(),
+            status: 'completed'
+          },
+          updatedAt: new Date()
+        });
+        
+        console.log(`Payment transfer completed: ${transfer.id}`);
+        
+      } catch (paymentError) {
+        console.error('Payment transfer failed:', paymentError);
+        
+        // Update order with payment failure information
+        await updateDoc(orderRef, {
+          paymentTransfer: {
+            error: paymentError.message,
+            amount: orderData.bidPrice,
+            attemptedAt: new Date(),
+            status: 'failed'
+          },
+          updatedAt: new Date()
+        });
+        
+        // Don't throw the error - order is still fulfilled even if payment fails
+        // The payment can be retried later
+        console.warn('Order marked as fulfilled but payment transfer failed. Manual intervention may be required.');
+      }
+    } else {
+      console.log('No bid price found for order, skipping payment transfer');
+    }
+    
   } catch (error) {
     console.error('Error marking order as fulfilled:', error);
+    throw error;
+  }
+};
+
+/**
+ * Retry payment transfer for a fulfilled order
+ * @param {string} orderId - Order ID
+ * @returns {Promise<void>}
+ */
+export const retryPaymentTransfer = async (orderId) => {
+  try {
+    const orderRef = doc(db, 'orders', orderId);
+    const orderSnapshot = await getDoc(orderRef);
+    
+    if (!orderSnapshot.exists()) {
+      throw new Error('Order not found');
+    }
+    
+    const orderData = orderSnapshot.data();
+    
+    // Check if order is fulfilled and has payment transfer info
+    if (orderData.status !== 'fulfilled') {
+      throw new Error('Order is not fulfilled');
+    }
+    
+    if (!orderData.paymentTransfer || orderData.paymentTransfer.status !== 'failed') {
+      throw new Error('No failed payment transfer to retry');
+    }
+    
+    if (!orderData.bidPrice || orderData.bidPrice <= 0) {
+      throw new Error('No valid amount to transfer');
+    }
+    
+    if (!orderData.fulfilledBy) {
+      throw new Error('No driver information found');
+    }
+    
+    console.log(`Retrying payment transfer for order ${orderId}`);
+    
+    const transfer = await transferToDriver(
+      orderData.fulfilledBy,
+      orderData.bidPrice,
+      orderId,
+      {
+        customerUserId: orderData.userId,
+        orderType: 'delivery',
+        pickupAddress: orderData.pickupAddress,
+        destinationAddress: orderData.destinationAddress,
+        completedAt: orderData.fulfilledAt?.toISOString() || new Date().toISOString(),
+        retryAttempt: true
+      }
+    );
+    
+    // Update order with successful transfer information
+    await updateDoc(orderRef, {
+      paymentTransfer: {
+        transferId: transfer.id,
+        amount: orderData.bidPrice,
+        transferredAt: new Date(),
+        status: 'completed',
+        previousFailure: orderData.paymentTransfer,
+        retried: true
+      },
+      updatedAt: new Date()
+    });
+    
+    console.log(`Payment transfer retry successful: ${transfer.id}`);
+    return transfer;
+    
+  } catch (error) {
+    console.error('Error retrying payment transfer:', error);
+    
+    // Update order with retry failure information
+    try {
+      const orderRef = doc(db, 'orders', orderId);
+      const currentDoc = await getDoc(orderRef);
+      if (currentDoc.exists()) {
+        await updateDoc(orderRef, {
+          'paymentTransfer.retryError': error.message,
+          'paymentTransfer.retryAttemptedAt': new Date(),
+          updatedAt: new Date()
+        });
+      }
+    } catch (updateError) {
+      console.error('Error updating retry failure:', updateError);
+    }
+    
+    throw error;
+  }
+};
+
+/**
+ * Get payment transfer status for an order
+ * @param {string} orderId - Order ID
+ * @returns {Promise<Object|null>} Payment transfer information or null if no transfer
+ */
+export const getOrderPaymentStatus = async (orderId) => {
+  try {
+    const orderRef = doc(db, 'orders', orderId);
+    const orderSnapshot = await getDoc(orderRef);
+    
+    if (!orderSnapshot.exists()) {
+      throw new Error('Order not found');
+    }
+    
+    const orderData = orderSnapshot.data();
+    
+    return {
+      orderId: orderId,
+      bidPrice: orderData.bidPrice || 0,
+      status: orderData.status,
+      paymentTransfer: orderData.paymentTransfer || null,
+      fulfilledAt: orderData.fulfilledAt,
+      fulfilledBy: orderData.fulfilledBy
+    };
+    
+  } catch (error) {
+    console.error('Error getting payment status:', error);
     throw error;
   }
 }; 
