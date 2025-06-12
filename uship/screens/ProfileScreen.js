@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { markOrderAsFulfilled, acceptOrder } from '../services/orderService';
 import { sendCompleteMessage, createOrFindConversation } from '../services/messagingService';
+import { startLiveLocationSharing, stopLiveLocationSharing } from '../services/locationService';
 
 export default function ProfileScreen({ currentUser, onLogout, updateUser, navigation }) {
   const [myOrders, setMyOrders] = useState([]);
@@ -45,11 +46,31 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
     role: ''
   });
 
+  // Location sharing states
+  const [locationSharingActive, setLocationSharingActive] = useState({});
+  const [startingLocationShare, setStartingLocationShare] = useState({});
+
   useEffect(() => {
     if (currentUser) {
       loadOrderHistory();
     }
   }, [currentUser]);
+
+  // Cleanup location sharing on unmount
+  useEffect(() => {
+    return () => {
+      // Stop all active location sharing when component unmounts
+      Object.keys(locationSharingActive).forEach(async (orderId) => {
+        if (locationSharingActive[orderId]) {
+          try {
+            await stopLiveLocationSharing(orderId);
+          } catch (error) {
+            console.error('Error stopping location sharing on unmount:', error);
+          }
+        }
+      });
+    };
+  }, [locationSharingActive]);
 
   const loadOrderHistory = async () => {
     try {
@@ -287,13 +308,45 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
   const handleStartRoute = async (delivery) => {
     Alert.alert(
       'Start Delivery Route',
-      'Are you ready to start the delivery route?',
+      'Are you ready to start the delivery route?\n\nThis will begin live location sharing with the customer so they can track your progress.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Start Route',
-          onPress: () => updateDeliveryStatus(delivery, 'on-the-way', 'On The Way! 🚗', 
-            `Your package is now on the way! ${currentUser.username} has started the delivery route.\n\nEstimated delivery: Soon\nYou'll receive a final update when the package is delivered.`)
+          text: 'Start Route & Share Location',
+          onPress: async () => {
+            setStartingLocationShare(prev => ({ ...prev, [delivery.id]: true }));
+            
+            try {
+              // Start live location sharing first
+              await startLiveLocationSharing(delivery.id, currentUser.id);
+              setLocationSharingActive(prev => ({ ...prev, [delivery.id]: true }));
+              
+              // Update delivery status
+              await updateDeliveryStatus(
+                delivery, 
+                'on-the-way', 
+                'On The Way with Live Tracking! 🚗📍', 
+                `Your package is now on the way! ${currentUser.username} has started the delivery route.\n\n📍 Live location tracking is now active - you can see the driver's real-time location.\n\nEstimated delivery: Soon\nYou'll receive a final update when the package is delivered.`
+              );
+              
+            } catch (error) {
+              console.error('Error starting route with location sharing:', error);
+              Alert.alert(
+                'Location Sharing Error',
+                'Could not start live location sharing. The route will still begin, but location tracking may not be available.\n\nError: ' + error.message,
+                [
+                  {
+                    text: 'Continue Anyway',
+                    onPress: () => updateDeliveryStatus(delivery, 'on-the-way', 'On The Way! 🚗', 
+                      `Your package is now on the way! ${currentUser.username} has started the delivery route.\n\nEstimated delivery: Soon\nYou'll receive a final update when the package is delivered.`)
+                  },
+                  { text: 'Cancel', style: 'cancel' }
+                ]
+              );
+            } finally {
+              setStartingLocationShare(prev => ({ ...prev, [delivery.id]: false }));
+            }
+          }
         }
       ]
     );
@@ -302,6 +355,59 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
   const handleMarkAsDelivered = (delivery) => {
     setSelectedDelivery(delivery);
     setShowFulfillmentModal(true);
+  };
+
+  const handleStopLocationSharing = async (delivery) => {
+    Alert.alert(
+      'Stop Location Sharing',
+      'Are you sure you want to stop sharing your live location with the customer?\n\nThey will no longer be able to track your progress.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Stop Sharing',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await stopLiveLocationSharing(delivery.id);
+              setLocationSharingActive(prev => ({ ...prev, [delivery.id]: false }));
+              
+              // Send message to customer about location sharing being stopped
+              try {
+                const conversationId = await createOrFindConversation(
+                  delivery.userId,
+                  currentUser.id,
+                  {
+                    name: delivery.userName,
+                    email: delivery.userEmail
+                  },
+                  {
+                    name: currentUser.username,
+                    email: currentUser.email
+                  },
+                  delivery.id
+                );
+
+                const messageData = {
+                  conversationId: conversationId,
+                  senderId: currentUser.id,
+                  senderName: currentUser.username,
+                  message: `📍 Location Sharing Update\n\nOrder #${delivery.id.slice(-6)}\n\nLive location tracking has been stopped by the driver. Your package is still on the way and you'll receive an update when it's delivered.`,
+                };
+
+                await sendCompleteMessage(messageData, conversationId);
+              } catch (messageError) {
+                console.error('Error sending location sharing stop message:', messageError);
+              }
+              
+              Alert.alert('Success', 'Location sharing has been stopped.');
+            } catch (error) {
+              console.error('Error stopping location sharing:', error);
+              Alert.alert('Error', 'Failed to stop location sharing. Please try again.');
+            }
+          }
+        }
+      ]
+    );
   };
 
   const updateDeliveryStatus = async (delivery, newStatus, alertTitle, customerMessage) => {
@@ -371,6 +477,17 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
     
     setFulfillmentLoading(true);
     try {
+      // Stop live location sharing first
+      if (locationSharingActive[selectedDelivery.id]) {
+        try {
+          await stopLiveLocationSharing(selectedDelivery.id);
+          setLocationSharingActive(prev => ({ ...prev, [selectedDelivery.id]: false }));
+        } catch (error) {
+          console.error('Error stopping location sharing:', error);
+          // Continue with fulfillment even if location sharing stop fails
+        }
+      }
+      
       // Mark order as fulfilled (delivered)
       await markOrderAsFulfilled(selectedDelivery.id, currentUser.id);
       
@@ -394,7 +511,7 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
           conversationId: conversationId,
           senderId: currentUser.id,
           senderName: currentUser.username,
-          message: `🎉 Delivery Complete!\n\nOrder #${selectedDelivery.id.slice(-6)}\n\nYour package has been successfully delivered! Thank you for using UShip! 📦\n\nWe hope you're satisfied with our service. Have a great day!`,
+          message: `🎉 Delivery Complete!\n\nOrder #${selectedDelivery.id.slice(-6)}\n\nYour package has been successfully delivered! Thank you for using UShip! 📦\n\n📍 Live location tracking has ended.\n\nWe hope you're satisfied with our service. Have a great day!`,
         };
 
         await sendCompleteMessage(messageData, conversationId);
@@ -405,7 +522,7 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
       
       Alert.alert(
         'Delivery Complete!',
-        'Package has been marked as delivered successfully. Great job!\n\nA completion notification has been sent to the customer.',
+        'Package has been marked as delivered successfully. Great job!\n\nLive location sharing has been stopped and a completion notification has been sent to the customer.',
         [
           {
             text: 'OK',
@@ -671,14 +788,6 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
     const isMyAcceptedOrder = delivery.acceptedBy && delivery.acceptedBy.driverId === currentUser.id;
     const isPendingOrder = delivery.status === 'pending' && delivery.accepted === '';
     
-    // Debug logging
-    console.log('Delivery item:', {
-      id: delivery.id.slice(-6),
-      status: delivery.status,
-      isMyAcceptedOrder,
-      isPendingOrder
-    });
-    
     return (
       <View style={styles.orderCard}>
         <View style={styles.orderHeader}>
@@ -757,35 +866,51 @@ export default function ProfileScreen({ currentUser, onLogout, updateUser, navig
             
             {delivery.status === 'picked-up' && (
               <TouchableOpacity
-                style={styles.routeButton}
+                style={[styles.routeButton, startingLocationShare[delivery.id] && styles.buttonDisabled]}
                 onPress={() => handleStartRoute(delivery)}
+                disabled={startingLocationShare[delivery.id]}
               >
                 <Ionicons name="car-outline" size={20} color="#fff" />
-                <Text style={styles.actionButtonText}>Start Route</Text>
+                <Text style={styles.actionButtonText}>
+                  {startingLocationShare[delivery.id] ? 'Starting Route...' : 'Start Route & Share Location'}
+                </Text>
               </TouchableOpacity>
             )}
             
             {delivery.status === 'on-the-way' && (
-              <TouchableOpacity
-                style={styles.deliveredButton}
-                onPress={() => handleMarkAsDelivered(delivery)}
-              >
-                <Ionicons name="checkmark-done-outline" size={20} color="#fff" />
-                <Text style={styles.actionButtonText}>Mark as Delivered</Text>
-              </TouchableOpacity>
-            )}
-            
-            {/* Fallback button for any other status or debugging */}
-            {!['accepted', 'picked-up', 'on-the-way', 'fulfilled'].includes(delivery.status) && (
-              <View style={styles.debugInfo}>
-                <Text style={styles.debugText}>Status: {delivery.status}</Text>
-                <TouchableOpacity
-                  style={styles.pickupButton}
-                  onPress={() => handlePickupPackage(delivery)}
-                >
-                  <Ionicons name="cube-outline" size={20} color="#fff" />
-                  <Text style={styles.actionButtonText}>Package Picked Up</Text>
-                </TouchableOpacity>
+              <View style={styles.onTheWayActions}>
+                {/* Location sharing status */}
+                <View style={styles.locationStatus}>
+                  <Ionicons 
+                    name={locationSharingActive[delivery.id] ? "location" : "location-outline"} 
+                    size={16} 
+                    color={locationSharingActive[delivery.id] ? "#28a745" : "#666"} 
+                  />
+                  <Text style={[styles.locationStatusText, locationSharingActive[delivery.id] && styles.locationActiveText]}>
+                    {locationSharingActive[delivery.id] ? 'Live location sharing active' : 'Location sharing inactive'}
+                  </Text>
+                </View>
+                
+                {/* Action buttons */}
+                <View style={styles.onTheWayButtons}>
+                  {locationSharingActive[delivery.id] && (
+                    <TouchableOpacity
+                      style={styles.stopLocationButton}
+                      onPress={() => handleStopLocationSharing(delivery)}
+                    >
+                      <Ionicons name="location-outline" size={16} color="#FF3B30" />
+                      <Text style={styles.stopLocationButtonText}>Stop Sharing</Text>
+                    </TouchableOpacity>
+                  )}
+                  
+                  <TouchableOpacity
+                    style={styles.deliveredButton}
+                    onPress={() => handleMarkAsDelivered(delivery)}
+                  >
+                    <Ionicons name="checkmark-done-outline" size={20} color="#fff" />
+                    <Text style={styles.actionButtonText}>Mark as Delivered</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
           </View>
@@ -1928,16 +2053,41 @@ const styles = StyleSheet.create({
     color: '#fff',
     marginLeft: 8,
   },
-  debugInfo: {
+  locationStatus: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: '#f8f9fa',
+    marginBottom: 8,
   },
-  debugText: {
+  locationStatusText: {
     fontSize: 14,
     color: '#666',
+    marginLeft: 4,
+  },
+  locationActiveText: {
+    fontWeight: 'bold',
+  },
+  onTheWayActions: {
+    flexDirection: 'column',
+    marginTop: 8,
+  },
+  onTheWayButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+  },
+  stopLocationButton: {
+    backgroundColor: '#FF3B30',
+    padding: 8,
+    borderRadius: 4,
+    marginRight: 8,
+  },
+  stopLocationButtonText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  buttonDisabled: {
+    backgroundColor: '#ccc',
   },
 }); 
