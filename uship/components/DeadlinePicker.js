@@ -15,8 +15,6 @@ import { Ionicons } from '@expo/vector-icons';
 const { width, height } = Dimensions.get('window');
 
 const DeadlinePicker = ({ 
-  hasDeadline, 
-  onToggleDeadline, 
   selectedDate, 
   onDateChange,
   style 
@@ -31,16 +29,6 @@ const DeadlinePicker = ({
   const [selectedHour, setSelectedHour] = useState(12);
   const [selectedMinute, setSelectedMinute] = useState(0);
   const [isAM, setIsAM] = useState(true);
-  
-  // Set default date when deadline is first enabled
-  useEffect(() => {
-    if (hasDeadline && !selectedDate) {
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      tomorrow.setHours(12, 0, 0, 0);
-      onDateChange(tomorrow);
-    }
-  }, [hasDeadline, selectedDate, onDateChange]);
 
   // Update time picker values when selectedDate changes
   useEffect(() => {
@@ -140,6 +128,7 @@ const DeadlinePicker = ({
   // Generate hours (1-12) and minutes (0, 15, 30, 45)
   const hours = Array.from({ length: 12 }, (_, i) => i + 1);
   const minutes = [0, 15, 30, 45];
+  const periods = ['AM', 'PM'];
 
   const SimpleScroller = ({ items, selectedValue, onValueChange, renderItem }) => {
     const scrollRef = useRef();
@@ -188,7 +177,10 @@ const DeadlinePicker = ({
               key={index}
               style={[styles.scrollerItem, { height: ITEM_HEIGHT }]}
             >
-              <Text style={styles.scrollerItemText}>
+              <Text style={[
+                styles.scrollerItemText,
+                item === selectedValue && styles.selectedScrollerItemText
+              ]}>
                 {renderItem ? renderItem(item) : item}
               </Text>
             </View>
@@ -212,64 +204,38 @@ const DeadlinePicker = ({
   const calendar = generateCalendar(currentMonth);
 
   return (
-    <>
-      <View style={[styles.section, style]}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="time-outline" size={20} color="#007AFF" />
-          <Text style={styles.sectionTitle}>Delivery Deadline</Text>
-          <View style={styles.switchContainer}>
-            <Text style={styles.optionalText}>Optional</Text>
-            <Switch
-              trackColor={{ false: '#e0e0e0', true: '#c3d9ff' }}
-              thumbColor={hasDeadline ? '#007AFF' : '#f4f3f4'}
-              ios_backgroundColor="#e0e0e0"
-              onValueChange={onToggleDeadline}
-              value={hasDeadline}
-            />
+    <View style={[styles.inputGroup, style]}>
+      <Text style={styles.label}>Delivery Deadline</Text>
+      <View style={styles.pickerContainer}>
+        {/* Date Selection */}
+        <TouchableOpacity
+          style={styles.pickerButton}
+          onPress={() => setShowDatePicker(true)}
+        >
+          <View style={styles.pickerContent}>
+            <Ionicons name="calendar-outline" size={20} color="#007AFF" />
+            <Text style={styles.pickerLabel}>Date</Text>
+            <Text style={styles.pickerValue}>
+              {selectedDate ? formatDate(selectedDate) : 'Select date'}
+            </Text>
           </View>
-        </View>
+          <Ionicons name="chevron-forward" size={16} color="#999" />
+        </TouchableOpacity>
         
-        {hasDeadline && (
-          <View style={styles.pickerContainer}>
-            <Text style={styles.inputLabel}>📅 When do you need this delivered?</Text>
-            
-            {/* Date Selection */}
-            <TouchableOpacity
-              style={styles.pickerButton}
-              onPress={() => setShowDatePicker(true)}
-            >
-              <View style={styles.pickerContent}>
-                <Ionicons name="calendar-outline" size={20} color="#007AFF" />
-                <Text style={styles.pickerLabel}>Date</Text>
-                <Text style={styles.pickerValue}>
-                  {selectedDate ? formatDate(selectedDate) : 'Select date'}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color="#999" />
-            </TouchableOpacity>
-            
-            {/* Time Selection */}
-            <TouchableOpacity
-              style={styles.pickerButton}
-              onPress={() => setShowTimePicker(true)}
-            >
-              <View style={styles.pickerContent}>
-                <Ionicons name="time-outline" size={20} color="#007AFF" />
-                <Text style={styles.pickerLabel}>Time</Text>
-                <Text style={styles.pickerValue}>
-                  {selectedDate ? formatTime(selectedDate) : 'Select time'}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color="#999" />
-            </TouchableOpacity>
+        {/* Time Selection */}
+        <TouchableOpacity
+          style={styles.pickerButton}
+          onPress={() => setShowTimePicker(true)}
+        >
+          <View style={styles.pickerContent}>
+            <Ionicons name="time-outline" size={20} color="#007AFF" />
+            <Text style={styles.pickerLabel}>Time</Text>
+            <Text style={styles.pickerValue}>
+              {selectedDate ? formatTime(selectedDate) : 'Select time'}
+            </Text>
           </View>
-        )}
-        
-        {!hasDeadline && (
-          <Text style={styles.helperText}>
-            Setting a deadline helps drivers prioritize your delivery.
-          </Text>
-        )}
+          <Ionicons name="chevron-forward" size={16} color="#999" />
+        </TouchableOpacity>
       </View>
 
       {/* Calendar Modal */}
@@ -403,20 +369,11 @@ const DeadlinePicker = ({
                 {/* AM/PM Column */}
                 <View style={styles.timeColumn}>
                   <Text style={styles.timeLabel}>Period</Text>
-                  <View style={styles.ampmContainer}>
-                    <TouchableOpacity
-                      style={[styles.ampmButton, isAM && styles.selectedAmPm]}
-                      onPress={() => setIsAM(true)}
-                    >
-                      <Text style={[styles.ampmText, isAM && styles.selectedAmPmText]}>AM</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.ampmButton, !isAM && styles.selectedAmPm]}
-                      onPress={() => setIsAM(false)}
-                    >
-                      <Text style={[styles.ampmText, !isAM && styles.selectedAmPmText]}>PM</Text>
-                    </TouchableOpacity>
-                  </View>
+                  <SimpleScroller
+                    items={periods}
+                    selectedValue={isAM ? 'AM' : 'PM'}
+                    onValueChange={(period) => setIsAM(period === 'AM')}
+                  />
                 </View>
               </View>
 
@@ -427,34 +384,19 @@ const DeadlinePicker = ({
           </SafeAreaView>
         </View>
       </Modal>
-    </>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  section: {
-    backgroundColor: '#fff',
-    marginHorizontal: 20,
-    marginBottom: 20,
-    borderRadius: 16,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+  inputGroup: {
+    marginBottom: 16,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#007AFF',
-    marginLeft: 8,
-    flex: 1,
+  label: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 8,
+    fontWeight: '500',
   },
   pickerContainer: {
     gap: 12,
@@ -464,11 +406,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 16,
-    backgroundColor: '#fbfcfd',
+    backgroundColor: '#f8f9fa',
     borderRadius: 12,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#e1e5e9',
-    marginBottom: 12,
   },
   pickerContent: {
     flexDirection: 'row',
@@ -487,33 +428,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#007AFF',
     flex: 1,
-  },
-  inputLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 12,
-  },
-  summaryContainer: {
-    backgroundColor: '#e8f4fd',
-    padding: 12,
-    borderRadius: 8,
-    borderLeftWidth: 4,
-    borderLeftColor: '#007AFF',
-    marginTop: 8,
-  },
-  summaryText: {
-    fontSize: 14,
-    color: '#0056b3',
-    fontWeight: '500',
-  },
-  helperText: {
-    fontSize: 14,
-    color: '#666',
-    fontStyle: 'italic',
-    textAlign: 'center',
-    marginTop: 8,
-    lineHeight: 20,
   },
   fullScreenModalOverlay: {
     flex: 1,
@@ -676,6 +590,10 @@ const styles = StyleSheet.create({
     color: '#333',
     textAlign: 'center',
   },
+  selectedScrollerItemText: {
+    color: '#007AFF',
+    fontWeight: 'bold',
+  },
   ampmContainer: {
     height: 200,
     justifyContent: 'center',
@@ -718,15 +636,6 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
-  },
-  switchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  optionalText: {
-    fontSize: 14,
-    color: '#666',
   },
 });
 

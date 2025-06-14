@@ -12,7 +12,6 @@ import {
   StyleSheet
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import AddressInput from './AddressInput';
 
 const NegotiationModal = ({
   visible,
@@ -166,24 +165,18 @@ const NegotiationModal = ({
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Counter-offer Details</Text>
               
-              <AddressInput
-                label="Pickup Address"
+              <TextInput
+                style={styles.input}
                 placeholder="Enter pickup address"
                 value={pickupAddress}
                 onChangeText={setPickupAddress}
-                onSelectAddress={(address) => setPickupAddress(address.display_name)}
-                style={styles.input}
-                required
               />
 
-              <AddressInput
-                label="Destination Address"
+              <TextInput
+                style={styles.input}
                 placeholder="Enter destination address"
                 value={destinationAddress}
                 onChangeText={setDestinationAddress}
-                onSelectAddress={(address) => setDestinationAddress(address.display_name)}
-                style={styles.input}
-                required
               />
 
               <View style={styles.inputContainer}>

@@ -43,21 +43,42 @@ export const getAllOrders = async () => {
  */
 export const getUserOrders = async (userId) => {
   try {
+    console.log('🔍 Getting orders for user:', userId);
     const ordersRef = collection(db, 'orders');
-    const q = query(ordersRef, where('userId', '==', userId));
+    const q = query(
+      ordersRef, 
+      where('userId', '==', userId)
+    );
+    console.log('🔍 Executing Firestore query...');
     const querySnapshot = await getDocs(q);
-    const orders = [];
+    console.log('🔍 Query returned', querySnapshot.size, 'documents');
     
+    const orders = [];
     querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      console.log('📦 Found order:', {
+        id: doc.id,
+        status: data.status,
+        accepted: data.accepted,
+        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : data.createdAt
+      });
       orders.push({
         id: doc.id,
-        ...doc.data(),
+        ...data,
       });
     });
     
+    // Sort by createdAt after fetching
+    orders.sort((a, b) => {
+      const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
+      const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
+      return dateB - dateA;
+    });
+    
+    console.log('✅ Returning', orders.length, 'sorted orders');
     return orders;
   } catch (error) {
-    console.error('Error getting user orders:', error);
+    console.error('❌ Error getting user orders:', error);
     throw error;
   }
 };

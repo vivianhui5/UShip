@@ -1,144 +1,176 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  TextInput, 
-  TouchableOpacity, 
-  ScrollView, 
-  StyleSheet 
-} from 'react-native';
-import { createDebouncedAddressSearch } from '../utils/addressUtils';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { GOOGLE_PLACES_API_KEY } from '../config/keys';
 
-const AddressInput = ({
+export default function AddressInput({ 
   label,
   placeholder,
   value,
   onChangeText,
   onSelectAddress,
-  style,
-  inputStyle,
-  maxSuggestions = 5,
-  required = false
-}) => {
-  const [suggestions, setSuggestions] = useState([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [debouncedSearch, setDebouncedSearch] = useState(null);
+  style 
+}) {
+  const [predictions, setPredictions] = useState([]);
+  const [showPredictions, setShowPredictions] = useState(false);
 
-  useEffect(() => {
-    const { searchFunction, clearSearch } = createDebouncedAddressSearch(
-      (results) => {
-        setSuggestions(results);
-        setShowSuggestions(results.length > 0);
-      }
-    );
-    
-    setDebouncedSearch({ searchFunction, clearSearch });
-    
-    return () => {
-      if (clearSearch) clearSearch();
-    };
-  }, []);
-
-  const handleTextChange = (text) => {
+  const searchAddress = async (text) => {
+    console.log('🔍 Searching for address:', text);
     onChangeText(text);
     
-    if (debouncedSearch) {
-      debouncedSearch.searchFunction(text);
+    if (!text.trim()) {
+      setPredictions([]);
+      setShowPredictions(false);
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(
+          text
+        )}&key=${GOOGLE_PLACES_API_KEY}`
+      );
+      const data = await response.json();
+      
+      if (data.predictions) {
+        console.log('📍 Found predictions:', data.predictions);
+        setPredictions(data.predictions);
+        setShowPredictions(true);
+      }
+    } catch (error) {
+      console.error('Error fetching address predictions:', error);
     }
   };
 
-  const handleSelectSuggestion = (suggestion) => {
-    onSelectAddress(suggestion);
-    setShowSuggestions(false);
-    setSuggestions([]);
+  const handleSelectAddress = async (placeId) => {
+    try {
+      const response = await fetch(
+        `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&key=${GOOGLE_PLACES_API_KEY}`
+      );
+      const data = await response.json();
+      
+      if (data.result) {
+        console.log('📍 Selected address details:', data.result);
+        const address = data.result.formatted_address;
+        onChangeText(address);
+        onSelectAddress(data.result);
+        setShowPredictions(false);
+        setPredictions([]);
+      }
+    } catch (error) {
+      console.error('Error fetching place details:', error);
+    }
   };
 
   return (
     <View style={[styles.container, style]}>
-      {label && (
-        <Text style={styles.label}>
-          {label} {required && <Text style={styles.required}>*</Text>}
-        </Text>
-      )}
-      
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.inputContainer}>
+        <Ionicons name="location-outline" size={20} color="#666" style={styles.icon} />
       <TextInput
-        style={[styles.input, inputStyle]}
+          style={styles.input}
         placeholder={placeholder}
         value={value}
-        onChangeText={handleTextChange}
-        placeholderTextColor="#999"
-      />
-      
-      {showSuggestions && suggestions.length > 0 && (
-        <View style={styles.suggestionsContainer}>
-          <ScrollView
-            style={styles.suggestionsList}
-            keyboardShouldPersistTaps="handled"
-            nestedScrollEnabled={true}
+          onChangeText={searchAddress}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {value ? (
+          <TouchableOpacity 
+            onPress={() => {
+              onChangeText('');
+              setPredictions([]);
+              setShowPredictions(false);
+            }}
+            style={styles.clearButton}
           >
-            {suggestions.slice(0, maxSuggestions).map((item) => (
+            <Ionicons name="close-circle" size={20} color="#666" />
+          </TouchableOpacity>
+        ) : null}
+      </View>
+      
+      {showPredictions && predictions.length > 0 && (
+        <View style={styles.predictionsContainer}>
+          {predictions.map((prediction) => (
               <TouchableOpacity
-                key={item.place_id}
-                style={styles.suggestionItem}
-                onPress={() => handleSelectSuggestion(item)}
+              key={prediction.place_id}
+              style={styles.predictionItem}
+              onPress={() => handleSelectAddress(prediction.place_id)}
               >
-                <Text style={styles.suggestionText}>{item.display_name}</Text>
+              <Ionicons name="location-outline" size={16} color="#666" style={styles.predictionIcon} />
+              <Text style={styles.predictionText} numberOfLines={1}>
+                {prediction.description}
+              </Text>
               </TouchableOpacity>
             ))}
-          </ScrollView>
         </View>
       )}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: 10,
   },
   label: {
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '600',
     color: '#333',
-    marginBottom: 8,
+    marginBottom: 5,
   },
-  required: {
-    color: '#dc3545',
-  },
-  input: {
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#ddd',
-    borderRadius: 20,
-    padding: 12,
-    fontSize: 16,
+    borderRadius: 8,
     backgroundColor: '#fff',
+    paddingHorizontal: 10,
   },
-  suggestionsContainer: {
+  icon: {
+    marginRight: 8,
+  },
+  input: {
+    flex: 1,
+    height: 40,
+    fontSize: 16,
+    color: '#333',
+  },
+  clearButton: {
+    padding: 4,
+  },
+  predictionsContainer: {
     position: 'absolute',
     top: '100%',
     left: 0,
     right: 0,
-    zIndex: 1000,
-    elevation: 5,
-  },
-  suggestionsList: {
-    maxHeight: 200,
     backgroundColor: '#fff',
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#ddd',
-    borderTopWidth: 0,
-    borderBottomLeftRadius: 12,
-    borderBottomRightRadius: 12,
+    marginTop: 4,
+    maxHeight: 200,
+    zIndex: 1000,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
   },
-  suggestionItem: {
+  predictionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
     padding: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
   },
-  suggestionText: {
-    fontSize: 16,
+  predictionIcon: {
+    marginRight: 8,
+  },
+  predictionText: {
+    flex: 1,
+    fontSize: 14,
     color: '#333',
   },
 });
-
-export default AddressInput; 

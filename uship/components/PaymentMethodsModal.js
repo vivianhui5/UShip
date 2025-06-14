@@ -21,7 +21,9 @@ import {
   getConnectAccountStatus,
   clearUserPaymentData,
   setupCompletePaymentAccount,
-  testStripeConnection
+  testStripeConnection,
+  checkStripeBalance,
+  addTestFunds
 } from '../services/paymentService';
 import ConnectAccountSetup from './ConnectAccountSetup';
 
@@ -202,6 +204,58 @@ const PaymentMethodsModal = ({ visible, onClose, currentUser }) => {
     setLoading(false);
   };
 
+  const handleCheckStripeBalance = async () => {
+    setLoading(true);
+    try {
+      console.log('💰 Checking Stripe account balance...');
+      
+      const result = await checkStripeBalance();
+      
+      Alert.alert(
+        '💰 Stripe Account Balance',
+        `Available USD: $${result.availableUSD.toFixed(2)}\n\n${result.sufficientFunds ? '✅ Sufficient funds for transfers' : '⚠️ Low balance - add test funds to make transfers'}\n\nCheck console for detailed balance breakdown.`,
+        [
+          { text: 'OK' },
+          ...(result.sufficientFunds ? [] : [{ text: 'Add Test Funds', onPress: () => handleAddTestFunds() }])
+        ]
+      );
+      
+    } catch (error) {
+      console.error('Error checking Stripe balance:', error);
+      Alert.alert(
+        'Balance Check Error',
+        `❌ Failed to check balance:\n\n${error.message}`,
+        [{ text: 'OK' }]
+      );
+    }
+    setLoading(false);
+  };
+
+  const handleAddTestFunds = async (amount = 50) => {
+    setLoading(true);
+    try {
+      console.log(`💳 Adding $${amount} test funds...`);
+      
+      const result = await addTestFunds(amount);
+      
+      Alert.alert(
+        '💰 Test Funds Added',
+        `✅ Successfully added $${amount} to your Stripe account!\n\n${result.newBalance ? `New balance: $${result.newBalance.toFixed(2)}` : 'Funds should now be available for transfers.'}\n\nYou can now try making transfers to Connect accounts.`,
+        [{ text: 'Great!' }]
+      );
+      
+    } catch (error) {
+      console.error('Error adding test funds:', error);
+      
+      Alert.alert(
+        'Add Funds Error',
+        `❌ Failed to add test funds:\n\n${error.message}\n\n💡 Alternative: Go to your Stripe Dashboard → Balance → Add funds manually using test card 4000000000000077`,
+        [{ text: 'OK' }]
+      );
+    }
+    setLoading(false);
+  };
+
   const getCardBrandIcon = (brand) => {
     switch (brand?.toLowerCase()) {
       case 'visa':
@@ -283,6 +337,12 @@ const PaymentMethodsModal = ({ visible, onClose, currentUser }) => {
               <View style={styles.debugButtons}>
                 <TouchableOpacity style={styles.debugButton} onPress={handleTestStripeConnection}>
                   <Ionicons name="wifi-outline" size={18} color="#007AFF" />
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.debugButton} onPress={handleCheckStripeBalance}>
+                  <Ionicons name="wallet-outline" size={18} color="#34C759" />
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.debugButton} onPress={() => handleAddTestFunds(50)}>
+                  <Ionicons name="add-circle-outline" size={18} color="#FF9500" />
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.debugButton} onPress={handleClearPaymentData}>
                   <Ionicons name="refresh-outline" size={18} color="#FF3B30" />

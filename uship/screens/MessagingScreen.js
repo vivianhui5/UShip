@@ -85,24 +85,42 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
 
   const loadCurrentUser = async () => {
     try {
-      const userDataString = await AsyncStorage.getItem('currentUser');
+      console.log('Loading current user...');
+      const userDataString = await AsyncStorage.getItem('currentCustomer');
       if (userDataString) {
-        setCurrentUser(JSON.parse(userDataString));
+        const user = JSON.parse(userDataString);
+        console.log('Current user loaded from AsyncStorage:', user.id);
+        setCurrentUser(user);
+      } else {
+        console.log('No current user found in AsyncStorage');
+        Alert.alert('Error', 'Please log in again');
+        // You might want to navigate to login screen here
       }
     } catch (error) {
       console.error('Error loading user:', error);
+      Alert.alert('Error', 'Failed to load user data');
     }
   };
 
   const loadConversations = async () => {
+    console.log('Starting to load conversations...');
+    if (!currentUser) {
+      console.log('No current user, skipping conversation load');
+      return;
+    }
+    
     try {
+      console.log('Fetching conversations for user:', currentUser.id);
       const conversations = await getUserConversations(currentUser.id);
-      setConversations(conversations);
+      console.log('Fetched conversations:', conversations.length);
       
       // Calculate total unread count
       const unreadCount = conversations.reduce((total, conv) => {
         return total + (conv.unreadCount || 0);
       }, 0);
+      console.log('Total unread count:', unreadCount);
+      
+      setConversations(conversations);
       setTotalUnreadCount(unreadCount);
       
       // Notify parent component about unread count change
@@ -112,6 +130,7 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
       
     } catch (error) {
       console.error('Error loading conversations:', error);
+      Alert.alert('Error', 'Failed to load conversations. Please try again.');
     }
     setLoading(false);
     setRefreshing(false);
@@ -154,11 +173,15 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
   };
 
   const loadMessages = async (conversationId) => {
+    console.log('Loading messages for conversation:', conversationId);
+    setMessagesLoading(true);
     try {
       const messages = await getConversationMessages(conversationId);
+      console.log('Loaded messages:', messages.length);
       setMessages(messages);
     } catch (error) {
       console.error('Error loading messages:', error);
+      Alert.alert('Error', 'Failed to load messages. Please try again.');
     }
     setMessagesLoading(false);
   };
@@ -166,6 +189,7 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
   const sendMessage = async () => {
     if (!newMessage.trim() || !selectedConversation) return;
 
+    console.log('Sending message in conversation:', selectedConversation.id);
     try {
       const messageData = {
         conversationId: selectedConversation.id,
@@ -174,7 +198,9 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
         message: newMessage.trim(),
       };
 
+      console.log('Sending message data:', messageData);
       await sendCompleteMessage(messageData, selectedConversation.id);
+      console.log('Message sent successfully');
 
       setNewMessage('');
       // Reload messages and conversations
@@ -456,9 +482,13 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
   };
 
   if (loading) {
+    console.log('Rendering loading state...');
     return (
       <View style={styles.loadingContainer}>
         <Text style={styles.loadingText}>Loading conversations...</Text>
+        <Text style={[styles.loadingText, { marginTop: 10, fontSize: 14 }]}>
+          {currentUser ? `User ID: ${currentUser.id}` : 'No user loaded'}
+        </Text>
       </View>
     );
   }
@@ -527,14 +557,26 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
           </View>
 
           {/* Messages List */}
-          <FlatList
-            data={messages}
-            keyExtractor={(item) => item.id}
-            renderItem={renderMessageItem}
-            style={styles.messagesList}
-            contentContainerStyle={styles.messagesContent}
-            showsVerticalScrollIndicator={false}
-          />
+          {messagesLoading ? (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>Loading messages...</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={messages}
+              keyExtractor={(item) => item.id}
+              renderItem={renderMessageItem}
+              style={styles.messagesList}
+              contentContainerStyle={styles.messagesContent}
+              showsVerticalScrollIndicator={false}
+              ListEmptyComponent={() => (
+                <View style={styles.emptyMessagesContainer}>
+                  <Text style={styles.emptyMessagesText}>No messages yet</Text>
+                  <Text style={styles.emptyMessagesSubtext}>Start the conversation!</Text>
+                </View>
+              )}
+            />
+          )}
 
           {/* Message Input */}
           <View style={styles.inputContainer}>
@@ -1191,5 +1233,22 @@ const styles = StyleSheet.create({
   },
   unreadLastMessage: {
     color: '#007AFF',
+  },
+  emptyMessagesContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  emptyMessagesText: {
+    fontSize: 18,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  emptyMessagesSubtext: {
+    fontSize: 14,
+    color: '#999',
+    textAlign: 'center',
   },
 }); 

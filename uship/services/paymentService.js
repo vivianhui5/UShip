@@ -569,6 +569,40 @@ export const transferToDriver = async (driverUserId, amount, orderId, metadata =
     
     const connectAccountId = userDoc.data().stripeConnectAccountId;
     
+    console.log(`💰 TRANSFER ATTEMPT: $${amount} to Connect account ${connectAccountId}`);
+    
+    // First, check our platform account balance
+    try {
+      console.log('💳 Checking Stripe platform account balance...');
+      const balance = await stripeAPICall('balance', 'GET');
+      
+      console.log('💰 STRIPE ACCOUNT BALANCE:');
+      console.log('   Available balance:', balance.available);
+      console.log('   Pending balance:', balance.pending);
+      
+      // Calculate total available funds in USD cents
+      const usdAvailable = balance.available.find(b => b.currency === 'usd');
+      const availableUSD = usdAvailable ? usdAvailable.amount / 100 : 0;
+      const transferAmountUSD = amount;
+      
+      console.log(`💸 Transfer amount: $${transferAmountUSD}`);
+      console.log(`💰 Available USD balance: $${availableUSD}`);
+      
+      if (availableUSD < transferAmountUSD) {
+        console.log(`❌ INSUFFICIENT FUNDS! Need $${transferAmountUSD}, but only have $${availableUSD} available`);
+        console.log('💡 SOLUTION: Add funds to your Stripe account using test card 4000000000000077');
+        console.log('💡 OR: Create some test charges first to build up your balance');
+        
+        throw new Error(`Insufficient funds: Need $${transferAmountUSD} but only $${availableUSD} available in your Stripe account. Add test funds using card 4000000000000077.`);
+      } else {
+        console.log(`✅ Sufficient funds available: $${availableUSD} >= $${transferAmountUSD}`);
+      }
+      
+    } catch (balanceError) {
+      console.error('❌ Failed to check balance:', balanceError.message);
+      console.log('⚠️  Proceeding with transfer anyway (balance check failed)');
+    }
+    
     console.log(`Creating REAL Stripe transfer: $${amount} to Connect account ${connectAccountId}`);
     
     // Create REAL transfer using Stripe API
@@ -1063,4 +1097,135 @@ export const diagnoseStripeConnectIssues = async (userId, userInfo) => {
   }
 
   return results;
+};
+
+/**
+ * Check Stripe platform account balance and funds
+ */
+export const checkStripeBalance = async () => {
+  try {
+    console.log('💳 Checking Stripe platform account balance...');
+    
+    const balance = await stripeAPICall('balance', 'GET');
+    
+    console.log('💰 STRIPE PLATFORM ACCOUNT BALANCE:');
+    console.log('==========================================');
+    
+    // Available balance (ready to use)
+    console.log('📊 AVAILABLE BALANCE:');
+    balance.available.forEach(balanceItem => {
+      const amount = balanceItem.amount / 100;
+      console.log(`   ${balanceItem.currency.toUpperCase()}: $${amount.toFixed(2)}`);
+    });
+    
+    // Pending balance (processing)
+    console.log('⏳ PENDING BALANCE:');
+    balance.pending.forEach(balanceItem => {
+      const amount = balanceItem.amount / 100;
+      console.log(`   ${balanceItem.currency.toUpperCase()}: $${amount.toFixed(2)}`);
+    });
+    
+    // Calculate total USD available
+    const usdAvailable = balance.available.find(b => b.currency === 'usd');
+    const availableUSD = usdAvailable ? usdAvailable.amount / 100 : 0;
+    
+    console.log('==========================================');
+    console.log(`💵 TOTAL USD AVAILABLE FOR TRANSFERS: $${availableUSD.toFixed(2)}`);
+    console.log('==========================================');
+    
+    // Provide guidance based on balance
+    if (availableUSD < 10) {
+      console.log('⚠️  LOW BALANCE WARNING:');
+      console.log('   Your Stripe account has very little available balance.');
+      console.log('   You need funds in your platform account to make transfers.');
+      console.log('');
+      console.log('💡 TO ADD TEST FUNDS:');
+      console.log('   1. Use the test card: 4000000000000077');
+      console.log('   2. Create a few test charges to build up balance');
+      console.log('   3. Or add funds directly in Stripe Dashboard → Balance');
+    } else {
+      console.log(`✅ SUFFICIENT BALANCE: You have $${availableUSD.toFixed(2)} available for transfers`);
+    }
+    
+    return {
+      available: balance.available,
+      pending: balance.pending,
+      availableUSD: availableUSD,
+      sufficientFunds: availableUSD >= 10
+    };
+    
+  } catch (error) {
+    console.error('❌ Failed to check Stripe balance:', error.message);
+    throw new Error(`Failed to check account balance: ${error.message}`);
+  }
+};
+
+/**
+ * Create a test charge to add funds to your Stripe account balance
+ */
+export const addTestFunds = async (amount = 50) => {
+  try {
+    console.log(`💳 Adding $${amount} test funds to Stripe account...`);
+    
+    // Create a test charge using the special test card that adds to balance
+    const charge = await stripeAPICall('charges', 'POST', {
+      amount: Math.round(amount * 100), // Convert to cents
+      currency: 'usd',
+      source: 'tok_bypassPending', // Special token that bypasses pending and adds immediately
+      description: `Test funds for UShip transfers - $${amount}`,
+      metadata: {
+        purpose: 'test_funds',
+        app: 'uship'
+      }
+    });
+    
+    console.log(`✅ Test charge created: ${charge.id}`);
+    console.log(`💰 Added $${amount} to your Stripe account balance`);
+    
+    // Check new balance
+    const newBalance = await checkStripeBalance();
+    
+    return {
+      chargeId: charge.id,
+      amount: amount,
+      newBalance: newBalance.availableUSD
+    };
+    
+  } catch (error) {
+    console.error('❌ Failed to add test funds:', error.message);
+    
+    // Try alternative method with payment intent
+    try {
+      console.log('💳 Trying alternative method to add test funds...');
+      
+      const paymentIntent = await stripeAPICall('payment_intents', 'POST', {
+        amount: Math.round(amount * 100),
+        currency: 'usd',
+        payment_method_data: {
+          type: 'card',
+          card: {
+            token: 'tok_visa' // Alternative test token
+          }
+        },
+        confirm: true,
+        description: `Test funds for UShip - $${amount}`,
+        metadata: {
+          purpose: 'test_funds',
+          app: 'uship'
+        }
+      });
+      
+      console.log(`✅ Payment intent created: ${paymentIntent.id}`);
+      console.log(`💰 Added $${amount} to your account (via payment intent)`);
+      
+      return {
+        paymentIntentId: paymentIntent.id,
+        amount: amount
+      };
+      
+    } catch (altError) {
+      console.error('❌ Alternative method also failed:', altError.message);
+      throw new Error(`Failed to add test funds: ${error.message}. You may need to add funds manually in your Stripe Dashboard.`);
+    }
+  }
 }; 

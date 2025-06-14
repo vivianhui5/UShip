@@ -10,51 +10,36 @@ import {
   Platform,
   ScrollView
 } from 'react-native';
-import { useAuth } from '../context/AuthContext';
-import { createUserProfile } from '../services/firebase';
+import { createCustomerProfile } from '../services/firebase';
 
-export default function ProfileCreationScreen() {
+const ProfileCreationScreen = (props = {}) => {
+  const { onLogin = () => {} } = props;
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
-  
-  const { currentUser, refreshProfile } = useAuth();
-
-  React.useEffect(() => {
-    if (currentUser?.email) {
-      setEmail(currentUser.email);
-    }
-  }, [currentUser]);
 
   const handleCreateProfile = async () => {
-    if (!username || !email || !phoneNumber) {
-      Alert.alert('Error', 'Please fill in all fields');
-      return;
-    }
-
-    if (!currentUser) {
-      Alert.alert('Error', 'No authenticated user found');
+    if (!username || !email || !password || !phoneNumber) {
+      Alert.alert('Error', 'Please fill in all required fields');
       return;
     }
 
     setLoading(true);
     try {
-      await createUserProfile(currentUser.uid, {
+      const customerData = {
         username,
         email,
+        password,
         phoneNumber,
-        role: 'customer', // Default role
-        profileComplete: true
-      });
-      
-      // Refresh the profile in context
-      await refreshProfile();
-      
-      Alert.alert('Success', 'Profile created successfully!');
-      // The AuthContext will automatically update and show the main app
+        createdAt: new Date(),
+        updatedAt: new Date()
+      };
+
+      const customer = await createCustomerProfile(customerData);
+      onLogin(customer);
     } catch (error) {
-      console.error('Profile creation error:', error);
       Alert.alert('Error', 'Failed to create profile. Please try again.');
     }
     setLoading(false);
@@ -83,11 +68,21 @@ export default function ProfileCreationScreen() {
 
           <Text style={styles.label}>Email</Text>
           <TextInput
-            style={[styles.input, styles.disabledInput]}
+            style={styles.input}
             placeholder="Email"
             value={email}
-            editable={false}
+            onChangeText={setEmail}
             keyboardType="email-address"
+            autoCapitalize="none"
+          />
+
+          <Text style={styles.label}>Password</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Enter your password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
             autoCapitalize="none"
           />
 
@@ -113,7 +108,9 @@ export default function ProfileCreationScreen() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
-}
+};
+
+export default ProfileCreationScreen;
 
 const styles = StyleSheet.create({
   container: {
@@ -166,10 +163,6 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     fontSize: 16,
     backgroundColor: '#fff',
-  },
-  disabledInput: {
-    backgroundColor: '#f9f9f9',
-    color: '#666',
   },
   button: {
     backgroundColor: '#007AFF',

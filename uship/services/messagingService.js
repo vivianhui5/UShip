@@ -17,25 +17,53 @@ import {
  */
 export const getUserConversations = async (userId) => {
   try {
+    console.log('Fetching conversations for customer:', userId);
     const conversationsRef = collection(db, 'conversations');
-    const querySnapshot = await getDocs(conversationsRef);
-    const allConversations = [];
     
-    querySnapshot.forEach((doc) => {
-      allConversations.push({
+    // Query conversations where user is either participant1 or participant2
+    const q = query(
+      conversationsRef,
+      where('participant1Id', '==', userId)
+    );
+    
+    const q2 = query(
+      conversationsRef,
+      where('participant2Id', '==', userId)
+    );
+    
+    // Execute both queries
+    const [snapshot1, snapshot2] = await Promise.all([
+      getDocs(q),
+      getDocs(q2)
+    ]);
+    
+    // Combine results
+    const conversations = [];
+    snapshot1.forEach((doc) => {
+      const data = doc.data();
+      conversations.push({
         id: doc.id,
-        ...doc.data(),
+        ...data,
+        participant1Name: data.participant1Name || 'Unknown',
+        participant2Name: data.participant2Name || 'Unknown'
+      });
+    });
+    
+    snapshot2.forEach((doc) => {
+      const data = doc.data();
+      conversations.push({
+        id: doc.id,
+        ...data,
+        participant1Name: data.participant1Name || 'Unknown',
+        participant2Name: data.participant2Name || 'Unknown'
       });
     });
 
-    // Filter for conversations involving current user
-    const userConversations = allConversations.filter(data => 
-      data.participant1Id === userId || data.participant2Id === userId
-    );
+    console.log('Found conversations:', conversations.length);
 
     // Calculate unread counts for each conversation
     const conversationsWithUnread = await Promise.all(
-      userConversations.map(async (conversation) => {
+      conversations.map(async (conversation) => {
         try {
           const unreadCount = await getUnreadMessageCount(conversation.id, userId);
           return {
@@ -74,6 +102,7 @@ export const getUserConversations = async (userId) => {
       }
     });
 
+    console.log('Returning unique conversations:', uniqueConversations.length);
     return uniqueConversations;
   } catch (error) {
     console.error('Error loading conversations:', error);

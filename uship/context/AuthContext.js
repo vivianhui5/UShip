@@ -1,85 +1,62 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { auth } from '../config/firebase';
-import { getUserProfile } from '../services/firebase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { login as firebaseLogin } from '../services/firebase';
 
-const AuthContext = createContext({});
+const AuthContext = createContext();
 
-export const useAuth = () => {
-  return useContext(AuthContext);
-};
-
-export const AuthProvider = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState(null);
-  const [userProfile, setUserProfile] = useState(null);
+export function AuthProvider({ children }) {
+  const [currentCustomer, setCurrentCustomer] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Sign up function
-  const signup = (email, password) => {
-    return createUserWithEmailAndPassword(auth, email, password);
-  };
-
-  // Login function
-  const login = (email, password) => {
-    return signInWithEmailAndPassword(auth, email, password);
-  };
-
-  // Logout function
-  const logout = () => {
-    return signOut(auth);
-  };
-
-  // Check if user has completed profile
-  const checkUserProfile = async (user) => {
-    if (user) {
-      try {
-        const profile = await getUserProfile(user.uid);
-        setUserProfile(profile);
-        return profile;
-      } catch (error) {
-        console.error('Error checking user profile:', error);
-        setUserProfile(null);
-        return null;
-      }
-    } else {
-      setUserProfile(null);
-      return null;
-    }
-  };
-
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
-      if (user) {
-        await checkUserProfile(user);
-      } else {
-        setUserProfile(null);
-      }
-      setLoading(false);
-    });
-
-    return unsubscribe;
+    loadStoredCustomer();
   }, []);
 
-  // Refresh profile function for when profile is created/updated
-  const refreshProfile = async () => {
-    if (currentUser) {
-      await checkUserProfile(currentUser);
+  const loadStoredCustomer = async () => {
+    try {
+      const storedCustomer = await AsyncStorage.getItem('currentCustomer');
+      if (storedCustomer) {
+        setCurrentCustomer(JSON.parse(storedCustomer));
+      }
+    } catch (error) {
+      console.error('Error loading stored customer:', error);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  const login = async (email, password) => {
+    try {
+      const customer = await firebaseLogin(email, password);
+      setCurrentCustomer(customer);
+      return customer;
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  const logout = () => {
+    setCurrentCustomer(null);
   };
 
   const value = {
-    currentUser,
-    userProfile,
+    currentCustomer,
+    loading,
     login,
-    signup,
-    logout,
-    refreshProfile
+    logout
   };
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {children}
     </AuthContext.Provider>
   );
-}; 
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+} 

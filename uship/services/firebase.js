@@ -163,38 +163,43 @@ export const subscribeToMessages = (userId, callback) => {
   });
 };
 
-// User profile operations
-export const createUserProfile = async (userId, profileData) => {
+// Customer profile operations
+export const createCustomerProfile = async (customerData) => {
   try {
-    const userRef = doc(db, 'users', userId);
-    await setDoc(userRef, {
-      ...profileData,
+    const { db } = await import('../config/firebase');
+    const { collection, query, where, getDocs, addDoc } = await import('firebase/firestore');
+
+    // Check if customer already exists
+    const customersRef = collection(db, 'customers');
+    const q = query(customersRef, where('email', '==', customerData.email));
+    const querySnapshot = await getDocs(q);
+
+    if (!querySnapshot.empty) {
+      throw new Error('Customer already exists. Please login instead.');
+    }
+
+    // Create new customer
+    const newCustomer = {
+      ...customerData,
       createdAt: new Date(),
       updatedAt: new Date()
-    });
+    };
+
+    const docRef = await addDoc(customersRef, newCustomer);
+    return {
+      id: docRef.id,
+      ...newCustomer
+    };
   } catch (error) {
-    console.error('Error creating user profile:', error);
+    console.error('Error creating customer profile:', error);
     throw error;
   }
 };
 
-export const updateUserProfile = async (userId, profileData) => {
+export const getCustomerProfile = async (customerId) => {
   try {
-    const userRef = doc(db, 'users', userId);
-    await updateDoc(userRef, {
-      ...profileData,
-      updatedAt: new Date()
-    });
-  } catch (error) {
-    console.error('Error updating user profile:', error);
-    throw error;
-  }
-};
-
-export const getUserProfile = async (userId) => {
-  try {
-    const userRef = doc(db, 'users', userId);
-    const docSnap = await getDoc(userRef);
+    const customerRef = doc(db, 'customers', customerId);
+    const docSnap = await getDoc(customerRef);
     
     if (docSnap.exists()) {
       return { id: docSnap.id, ...docSnap.data() };
@@ -202,7 +207,7 @@ export const getUserProfile = async (userId) => {
       return null; // Profile doesn't exist
     }
   } catch (error) {
-    console.error('Error fetching user profile:', error);
+    console.error('Error fetching customer profile:', error);
     throw error;
   }
 };
@@ -220,6 +225,36 @@ export const uploadImage = async (uri, path) => {
     return downloadURL;
   } catch (error) {
     console.error('Error uploading image:', error);
+    throw error;
+  }
+};
+
+export const login = async (email, password) => {
+  try {
+    const { db } = await import('../config/firebase');
+    const { collection, query, where, getDocs } = await import('firebase/firestore');
+
+    const customersRef = collection(db, 'customers');
+    const q = query(customersRef, where('email', '==', email));
+    const querySnapshot = await getDocs(q);
+
+    if (querySnapshot.empty) {
+      throw new Error('Customer not found');
+    }
+
+    const customerDoc = querySnapshot.docs[0];
+    const customerData = customerDoc.data();
+
+    if (customerData.password !== password) {
+      throw new Error('Invalid password');
+    }
+
+    return {
+      id: customerDoc.id,
+      ...customerData
+    };
+  } catch (error) {
+    console.error('Error logging in:', error);
     throw error;
   }
 }; 
