@@ -50,8 +50,25 @@ export default function MyPackagesScreen({ navigation }) {
         console.log('📦 COMPLETE ORDER DATA:', JSON.stringify(order, null, 2));
       });
       
-      // Sort by creation date
+      // Sort by status and then by creation date
+      const statusOrder = {
+        'delivered': 0,
+        'on-the-way': 1,
+        'picked_up': 2,
+        'accepted': 3,
+        'pending': 4
+      };
+
       const sortedOrders = orders.sort((a, b) => {
+        // First sort by status
+        const statusA = statusOrder[a.status] ?? 5; // Default to end if status not found
+        const statusB = statusOrder[b.status] ?? 5;
+        
+        if (statusA !== statusB) {
+          return statusA - statusB;
+        }
+        
+        // If status is the same, sort by creation date (newest first)
         const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
         const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
         return dateB - dateA;
@@ -144,6 +161,7 @@ export default function MyPackagesScreen({ navigation }) {
 
   const renderPackageItem = ({ item }) => {
     const isExpanded = expandedPackageId === item.id;
+    const hasDriver = !!item.driverName;
     
     return (
       <TouchableOpacity 
@@ -187,9 +205,7 @@ export default function MyPackagesScreen({ navigation }) {
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Driver:</Text>
             <Text style={styles.detailValue}>
-              {item.status === 'accepted' && item.driverName 
-                ? item.driverName 
-                : 'Not assigned'}
+              {item.driverName || 'Not assigned'}
             </Text>
           </View>
           <View style={styles.detailRow}>
@@ -241,12 +257,12 @@ export default function MyPackagesScreen({ navigation }) {
               </View>
             )}
 
-            {item.status === 'accepted' && item.driverId && (
+            {item.driverName && (
               <TouchableOpacity 
                 style={styles.messageButton}
                 onPress={() => handleMessageDriver(item)}
               >
-                <Ionicons name="chatbubble-outline" size={16} color="#007AFF" />
+                <Ionicons name="chatbubble-outline" size={20} color="#007AFF" />
                 <Text style={styles.messageButtonText}>Message Driver</Text>
               </TouchableOpacity>
             )}

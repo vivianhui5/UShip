@@ -67,10 +67,10 @@ export default function AddressInput({
       <Text style={styles.label}>{label}</Text>
       <View style={styles.inputContainer}>
         <Ionicons name="location-outline" size={20} color="#666" style={styles.icon} />
-      <TextInput
+        <TextInput
           style={styles.input}
-        placeholder={placeholder}
-        value={value}
+          placeholder={placeholder}
+          value={value}
           onChangeText={searchAddress}
           autoCapitalize="none"
           autoCorrect={false}
@@ -92,17 +92,17 @@ export default function AddressInput({
       {showPredictions && predictions.length > 0 && (
         <View style={styles.predictionsContainer}>
           {predictions.map((prediction) => (
-              <TouchableOpacity
+            <TouchableOpacity
               key={prediction.place_id}
               style={styles.predictionItem}
               onPress={() => handleSelectAddress(prediction.place_id)}
-              >
+            >
               <Ionicons name="location-outline" size={16} color="#666" style={styles.predictionIcon} />
               <Text style={styles.predictionText} numberOfLines={1}>
                 {prediction.description}
               </Text>
-              </TouchableOpacity>
-            ))}
+            </TouchableOpacity>
+          ))}
         </View>
       )}
     </View>

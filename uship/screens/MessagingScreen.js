@@ -342,7 +342,11 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
           destinationAddress: selectedNegotiation.negotiationData.destinationAddress,
           bidPrice: selectedNegotiation.negotiationData.proposedPrice,
           accepted: 'yes',
-          acceptedBy: selectedNegotiation.negotiationData.driverInfo,
+          // Store driver info directly in order like direct acceptance
+          driverId: selectedNegotiation.negotiationData.driverInfo.driverId,
+          driverName: selectedNegotiation.negotiationData.driverInfo.driverName,
+          driverEmail: selectedNegotiation.negotiationData.driverInfo.driverEmail,
+          driverPhone: selectedNegotiation.negotiationData.driverInfo.driverPhone,
           acceptedAt: new Date(),
           status: 'accepted'
         });

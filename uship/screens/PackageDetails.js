@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  TextInput,
+  FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
@@ -13,6 +15,9 @@ import { formatDate, formatTime } from '../utils/dateUtils';
 
 export default function PackageDetails({ route, navigation }) {
   const { package: packageData } = route.params;
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const [suggestionsPosition, setSuggestionsPosition] = useState({ top: 0, left: 0 });
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -178,6 +183,28 @@ export default function PackageDetails({ route, navigation }) {
           </View>
         )}
       </ScrollView>
+
+      {/* Address Suggestions Overlay */}
+      {showSuggestions && (
+        <View style={[styles.suggestionsContainer, { top: suggestionsPosition.top, left: suggestionsPosition.left }]}>
+          <FlatList
+            data={suggestions}
+            keyExtractor={(item) => item.place_id}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={styles.suggestionItem}
+                onPress={() => {
+                  // Handle suggestion selection
+                  setShowSuggestions(false);
+                }}
+              >
+                <Text style={styles.suggestionText}>{item.description}</Text>
+              </TouchableOpacity>
+            )}
+            style={styles.suggestionsList}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -347,5 +374,31 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#007AFF',
     marginLeft: 8,
+  },
+  suggestionsContainer: {
+    position: 'absolute',
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+    zIndex: 1000,
+    maxHeight: 200,
+    width: '90%',
+    alignSelf: 'center',
+  },
+  suggestionsList: {
+    maxHeight: 200,
+  },
+  suggestionItem: {
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  suggestionText: {
+    fontSize: 14,
+    color: '#333',
   },
 }); 
