@@ -7,10 +7,13 @@ import {
   Alert,
   FlatList,
   RefreshControl,
-  Animated
+  Animated,
+  Platform,
+  Linking
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import LiveLocationTracker from '../components/LiveLocationTracker';
 
 // Import components and utilities
 import ScreenHeader from '../components/ScreenHeader';
@@ -22,6 +25,7 @@ export default function MyPackagesScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [expandedPackageId, setExpandedPackageId] = useState(null);
+  const [activeTab, setActiveTab] = useState('active'); // 'active' or 'delivered'
 
   const loadPackages = async () => {
     try {
@@ -45,23 +49,17 @@ export default function MyPackagesScreen({ navigation }) {
       const orders = await getUserOrders(currentCustomer.id);
       console.log('📦 Received orders:', orders.length);
       
-      // Log each order's complete details
-      orders.forEach(order => {
-        console.log('📦 COMPLETE ORDER DATA:', JSON.stringify(order, null, 2));
-      });
-      
       // Sort by status and then by creation date
       const statusOrder = {
-        'delivered': 0,
-        'on-the-way': 1,
-        'picked_up': 2,
-        'accepted': 3,
-        'pending': 4
+        'on-the-way': 0,
+        'picked_up': 1,
+        'accepted': 2,
+        'pending': 3
       };
 
       const sortedOrders = orders.sort((a, b) => {
         // First sort by status
-        const statusA = statusOrder[a.status] ?? 5; // Default to end if status not found
+        const statusA = statusOrder[a.status] ?? 5;
         const statusB = statusOrder[b.status] ?? 5;
         
         if (statusA !== statusB) {
@@ -74,8 +72,20 @@ export default function MyPackagesScreen({ navigation }) {
         return dateB - dateA;
       });
 
+      // Separate delivered packages and sort them by delivery time
+      const deliveredOrders = orders
+        .filter(order => order.status === 'delivered')
+        .sort((a, b) => {
+          const deliveryTimeA = a.deliveredAt?.toDate ? a.deliveredAt.toDate() : new Date(a.deliveredAt || 0);
+          const deliveryTimeB = b.deliveredAt?.toDate ? b.deliveredAt.toDate() : new Date(b.deliveredAt || 0);
+          return deliveryTimeB - deliveryTimeA; // Most recent first
+        });
+
       console.log('✅ Final sorted orders:', sortedOrders.length);
-      setPackages(sortedOrders);
+      setPackages({
+        active: sortedOrders,
+        delivered: deliveredOrders
+      });
     } catch (error) {
       console.error('❌ Error loading packages:', error);
       Alert.alert('Error', 'Failed to load your packages');
@@ -162,14 +172,15 @@ export default function MyPackagesScreen({ navigation }) {
   const renderPackageItem = ({ item }) => {
     const isExpanded = expandedPackageId === item.id;
     const hasDriver = !!item.driverName;
+    const isOnTheWay = item.status === 'on-the-way';
     
     return (
-      <TouchableOpacity 
-        style={styles.packageCard}
-        onPress={() => togglePackageExpansion(item.id)}
-        activeOpacity={0.7}
-      >
-        <View style={styles.packageHeader}>
+      <View style={styles.packageCard}>
+        <TouchableOpacity 
+          style={styles.packageHeader}
+          onPress={() => togglePackageExpansion(item.id)}
+          activeOpacity={0.7}
+        >
           <View style={styles.statusContainer}>
             <Ionicons 
               name={getStatusIcon(item.status)} 
@@ -180,10 +191,17 @@ export default function MyPackagesScreen({ navigation }) {
               {item.status.replace('_', ' ').toUpperCase()}
             </Text>
           </View>
-          <Text style={styles.dateText}>
-            {formatDate(item.createdAt)}
-          </Text>
-        </View>
+          <View style={styles.headerRight}>
+            <Text style={styles.dateText}>
+              {formatDate(item.createdAt)}
+            </Text>
+            <Ionicons 
+              name={isExpanded ? "chevron-up" : "chevron-down"} 
+              size={20} 
+              color="#666" 
+            />
+          </View>
+        </TouchableOpacity>
         
         <View style={styles.routeContainer}>
           <View style={styles.routePoint}>
@@ -235,6 +253,17 @@ export default function MyPackagesScreen({ navigation }) {
               </View>
             </View>
 
+            {isOnTheWay && (
+              <View style={styles.expandedSection}>
+                <Text style={styles.expandedSectionTitle}>Live Tracking</Text>
+                <LiveLocationTracker
+                  orderId={item.id}
+                  destinationCoords={item.destinationCoords}
+                  compact={true}
+                />
+              </View>
+            )}
+
             {item.deadline && (
               <View style={styles.expandedSection}>
                 <Text style={styles.expandedSectionTitle}>Delivery Deadline</Text>
@@ -268,17 +297,30 @@ export default function MyPackagesScreen({ navigation }) {
             )}
           </View>
         )}
-
-        <View style={styles.expandIndicator}>
-          <Ionicons 
-            name={isExpanded ? "chevron-up" : "chevron-down"} 
-            size={20} 
-            color="#666" 
-          />
-        </View>
-      </TouchableOpacity>
+      </View>
     );
   };
+
+  const renderTabBar = () => (
+    <View style={styles.tabBar}>
+      <TouchableOpacity
+        style={[styles.tab, activeTab === 'active' && styles.activeTab]}
+        onPress={() => setActiveTab('active')}
+      >
+        <Text style={[styles.tabText, activeTab === 'active' && styles.activeTabText]}>
+          Active Packages
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.tab, activeTab === 'delivered' && styles.activeTab]}
+        onPress={() => setActiveTab('delivered')}
+      >
+        <Text style={[styles.tabText, activeTab === 'delivered' && styles.activeTabText]}>
+          Delivered
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
 
   if (loading) {
     return (
@@ -288,6 +330,9 @@ export default function MyPackagesScreen({ navigation }) {
     );
   }
 
+  const currentPackages = packages[activeTab] || [];
+  const isEmpty = currentPackages.length === 0;
+
   return (
     <View style={styles.container}>
       <ScreenHeader
@@ -295,17 +340,27 @@ export default function MyPackagesScreen({ navigation }) {
         subtitle="Track your accepted deliveries"
       />
 
-      {packages.length === 0 ? (
+      {renderTabBar()}
+
+      {isEmpty ? (
         <View style={styles.emptyContainer}>
-          <Ionicons name="cube-outline" size={64} color="#ccc" />
-          <Text style={styles.emptyText}>No packages yet</Text>
+          <Ionicons 
+            name={activeTab === 'delivered' ? "checkmark-done-circle-outline" : "cube-outline"} 
+            size={64} 
+            color="#ccc" 
+          />
+          <Text style={styles.emptyText}>
+            {activeTab === 'delivered' ? 'No delivered packages' : 'No active packages'}
+          </Text>
           <Text style={styles.emptySubtext}>
-            Your delivery requests will appear here
+            {activeTab === 'delivered' 
+              ? 'Your delivered packages will appear here'
+              : 'Your active delivery requests will appear here'}
           </Text>
         </View>
       ) : (
         <FlatList
-          data={packages}
+          data={currentPackages}
           renderItem={renderPackageItem}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.listContainer}
@@ -501,8 +556,35 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     lineHeight: 24,
   },
-  expandIndicator: {
+  headerRight: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
+    gap: 8,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e1e5e9',
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginHorizontal: 4,
+    borderRadius: 8,
+  },
+  activeTab: {
+    backgroundColor: '#f0f0f0',
+  },
+  tabText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#666',
+  },
+  activeTabText: {
+    color: '#007AFF',
   },
 }); 
