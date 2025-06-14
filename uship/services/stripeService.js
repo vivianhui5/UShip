@@ -1,0 +1,311 @@
+import { STRIPE_SECRET_KEY } from '../config/env';
+
+const API_URL = 'https://api.stripe.com/v1';
+
+export const createStripeCustomer = async (customerData) => {
+    try {
+      console.log('Creating Stripe customer with data:', customerData);
+  
+      const params = new URLSearchParams();
+      params.append('email', customerData.email);
+      params.append('name', customerData.name);
+  
+      // Add card details if provided
+      if (customerData.card) {
+        params.append('source[object]', 'card');
+        params.append('source[number]', customerData.card.number);
+        params.append('source[exp_month]', customerData.card.expMonth);
+        params.append('source[exp_year]', customerData.card.expYear);
+        params.append('source[cvc]', customerData.card.cvc);
+      }
+  
+      if (customerData.metadata && typeof customerData.metadata === 'object') {
+        Object.entries(customerData.metadata).forEach(([key, value]) => {
+          params.append(`metadata[${key}]`, String(value));
+        });
+      }
+  
+      const response = await fetch(`${API_URL}/customers`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: params.toString()
+      });
+  
+      const responseData = await response.json();
+      console.log('Stripe API Response:', responseData);
+  
+      if (!response.ok) {
+        console.error('Stripe API Error:', {
+          status: response.status,
+          statusText: response.statusText,
+          data: responseData
+        });
+        throw new Error(responseData.error?.message || 'Failed to create Stripe customer');
+      }
+  
+      return responseData;
+    } catch (error) {
+      console.error('Error creating Stripe customer:', {
+        message: error.message,
+        stack: error.stack,
+        response: error.response
+      });
+      throw error;
+    }
+  };
+  
+export const createPaymentIntent = async (amount, customerId, orderId) => {
+  try {
+    console.log('Creating payment intent:', { amount, customerId, orderId });
+
+    const params = new URLSearchParams();
+    params.append('amount', amount * 100); // Convert to cents
+    params.append('currency', 'usd');
+    params.append('customer', customerId);
+    params.append('metadata[orderId]', orderId);
+    params.append('automatic_payment_methods[enabled]', 'true');
+
+    const response = await fetch(`${API_URL}/payment_intents`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString()
+    });
+
+    const responseData = await response.json();
+    console.log('Payment Intent Response:', responseData);
+
+    if (!response.ok) {
+      console.error('Payment Intent Error:', {
+        status: response.status,
+        statusText: response.statusText,
+        data: responseData
+      });
+      throw new Error(responseData.error?.message || 'Failed to create payment intent');
+    }
+
+    return responseData;
+  } catch (error) {
+    console.error('Error creating payment intent:', {
+      message: error.message,
+      stack: error.stack,
+      response: error.response
+    });
+    throw error;
+  }
+};
+
+export const confirmPayment = async (paymentIntentId) => {
+  try {
+    console.log('Confirming payment:', paymentIntentId);
+
+    const response = await fetch(`${API_URL}/payment_intents/${paymentIntentId}/confirm`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      }
+    });
+
+    const responseData = await response.json();
+    console.log('Payment Confirmation Response:', responseData);
+
+    if (!response.ok) {
+      console.error('Payment Confirmation Error:', {
+        status: response.status,
+        statusText: response.statusText,
+        data: responseData
+      });
+      throw new Error(responseData.error?.message || 'Failed to confirm payment');
+    }
+
+    return responseData;
+  } catch (error) {
+    console.error('Error confirming payment:', {
+      message: error.message,
+      stack: error.stack,
+      response: error.response
+    });
+    throw error;
+  }
+};
+
+export const processDeliveryPayment = async (amount, customerId, orderId) => {
+  try {
+    console.log('Processing delivery payment:', { amount, customerId, orderId });
+
+    // Create payment intent
+    const params = new URLSearchParams();
+    params.append('amount', amount * 100); // Convert to cents
+    params.append('currency', 'usd');
+    params.append('customer', customerId);
+    params.append('metadata[orderId]', orderId);
+    params.append('automatic_payment_methods[enabled]', 'true');
+    params.append('confirm', 'true'); // Automatically confirm the payment
+    params.append('off_session', 'true'); // Process without customer interaction
+
+    const response = await fetch(`${API_URL}/payment_intents`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString()
+    });
+
+    const responseData = await response.json();
+    console.log('Payment Response:', responseData);
+
+    if (!response.ok) {
+      console.error('Payment Error:', {
+        status: response.status,
+        statusText: response.statusText,
+        data: responseData
+      });
+      throw new Error(responseData.error?.message || 'Failed to process payment');
+    }
+
+    if (responseData.status !== 'succeeded') {
+      throw new Error('Payment was not successful');
+    }
+
+    return responseData;
+  } catch (error) {
+    console.error('Error processing delivery payment:', {
+      message: error.message,
+      stack: error.stack,
+      response: error.response
+    });
+    throw error;
+  }
+};
+
+export const savePaymentMethod = async (customerId, paymentMethodId) => {
+  try {
+    console.log('Attaching payment method to customer:', { customerId, paymentMethodId });
+
+    // Attach payment method to customer
+    const attachParams = new URLSearchParams();
+    attachParams.append('customer', customerId);
+
+    const attachResponse = await fetch(`${API_URL}/payment_methods/${paymentMethodId}/attach`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Stripe-Version': '2023-10-16'
+      },
+      body: attachParams.toString()
+    });
+
+    const attachData = await attachResponse.json();
+    console.log('Attach Payment Method Response:', attachData);
+
+    if (!attachResponse.ok) {
+      throw new Error(attachData.error?.message || 'Failed to attach payment method');
+    }
+
+    return attachData;
+  } catch (error) {
+    console.error('Error saving payment method:', {
+      message: error.message,
+      stack: error.stack,
+      response: error.response
+    });
+    throw error;
+  }
+};
+
+export const createPaymentMethod = async (cardDetails) => {
+  try {
+    console.log('Creating payment method with card details');
+
+    const params = new URLSearchParams();
+    params.append('type', 'card');
+    params.append('card[number]', cardDetails.number);
+    params.append('card[exp_month]', cardDetails.expMonth);
+    params.append('card[exp_year]', cardDetails.expYear);
+    params.append('card[cvc]', cardDetails.cvc);
+
+    const response = await fetch(`${API_URL}/payment_methods`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString()
+    });
+
+    const responseData = await response.json();
+    console.log('Create Payment Method Response:', responseData);
+
+    if (!response.ok) {
+      console.error('Create Payment Method Error:', {
+        status: response.status,
+        statusText: response.statusText,
+        data: responseData
+      });
+      throw new Error(responseData.error?.message || 'Failed to create payment method');
+    }
+
+    return responseData;
+  } catch (error) {
+    console.error('Error creating payment method:', {
+      message: error.message,
+      stack: error.stack,
+      response: error.response
+    });
+    throw error;
+  }
+};
+
+export const getCustomerPaymentMethods = async (customerId) => {
+  try {
+    console.log('Getting payment methods for customer:', customerId);
+
+    const response = await fetch(`${API_URL}/payment_methods?customer=${customerId}&type=card`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      }
+    });
+
+    const responseData = await response.json();
+    console.log('Payment Methods Response:', responseData);
+
+    if (!response.ok) {
+      console.error('Payment Methods Error:', {
+        status: response.status,
+        statusText: response.statusText,
+        data: responseData
+      });
+      throw new Error(responseData.error?.message || 'Failed to get payment methods');
+    }
+
+    // Format the card details for display
+    const cards = responseData.data.map(card => ({
+      id: card.id,
+      last4: card.card.last4,
+      brand: card.card.brand,
+      expMonth: card.card.exp_month,
+      expYear: card.card.exp_year,
+      isDefault: card.metadata.isDefault === 'true'
+    }));
+
+    return cards;
+  } catch (error) {
+    console.error('Error getting payment methods:', {
+      message: error.message,
+      stack: error.stack,
+      response: error.response
+    });
+    throw error;
+  }
+};
+  

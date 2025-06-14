@@ -4,6 +4,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, ActivityIndicator } from 'react-native';
+import { StripeProvider } from '@stripe/stripe-react-native';
 
 // Import screens
 import RequestScreen from './screens/RequestScreen';
@@ -144,69 +145,79 @@ export default function App() {
     console.log('App: Rendering auth screens, showProfileCreation:', showProfileCreation);
     console.log('App: onLogin function:', handleLogin);
     return (
-      <NavigationContainer>
-        {showProfileCreation ? (
-          <ProfileCreationScreen 
-            onLogin={(customer) => {
-              console.log('App: ProfileCreationScreen onLogin callback called with:', customer);
-              handleLogin(customer);
-            }} 
-          />
-        ) : (
-          <LoginScreen 
-            onLogin={handleLogin} 
-            onSignUp={() => {
-              console.log('App: Switching to profile creation screen');
-              setShowProfileCreation(true);
-            }} 
-          />
-        )}
-      </NavigationContainer>
+      <StripeProvider
+        publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
+        urlScheme="uship" // required for 3D Secure and returning to your app
+      >
+        <NavigationContainer>
+          {showProfileCreation ? (
+            <ProfileCreationScreen 
+              onLogin={(customer) => {
+                console.log('App: ProfileCreationScreen onLogin callback called with:', customer);
+                handleLogin(customer);
+              }} 
+            />
+          ) : (
+            <LoginScreen 
+              onLogin={handleLogin} 
+              onSignUp={() => {
+                console.log('App: Switching to profile creation screen');
+                setShowProfileCreation(true);
+              }} 
+            />
+          )}
+        </NavigationContainer>
+      </StripeProvider>
     );
   }
 
   return (
-    <NavigationContainer>
-      <Tab.Navigator
-        screenOptions={({ route }) => ({
-          tabBarIcon: ({ focused, color, size }) => {
-            let iconName;
+    <StripeProvider
+      publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
+      urlScheme="uship" // required for 3D Secure and returning to your app
+    >
+      <NavigationContainer>
+        <Tab.Navigator
+          screenOptions={({ route }) => ({
+            tabBarIcon: ({ focused, color, size }) => {
+              let iconName;
 
-            if (route.name === 'Request') {
-              iconName = focused ? 'cube' : 'cube-outline';
-              return <Ionicons name={iconName} size={size} color={color} />;
-            } else if (route.name === 'My Packages') {
-              iconName = focused ? 'car' : 'car-outline';
-              return <Ionicons name={iconName} size={size} color={color} />;
-            } else if (route.name === 'Messages') {
-              return <MessagesTabIcon focused={focused} color={color} size={size} />;
-            } else if (route.name === 'Profile') {
-              iconName = focused ? 'person' : 'person-outline';
-              return <Ionicons name={iconName} size={size} color={color} />;
-            }
-          },
-          tabBarActiveTintColor: '#007AFF',
-          tabBarInactiveTintColor: 'gray',
-          headerShown: true,
-          headerTitle: '',
-          headerStyle: {
-            backgroundColor: '#007AFF',
-            height: 60,
-          },
-          headerShadowVisible: false,
-        })}
-      >
-        <Tab.Screen name="Request" component={RequestScreen} />
-        <Tab.Screen name="My Packages" component={MyPackagesScreen} />
-        <Tab.Screen 
-          name="Messages" 
-          children={({ route, navigation }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} route={route} navigation={navigation} />} 
-        />
-        <Tab.Screen 
-          name="Profile" 
-          children={({ navigation }) => <ProfileScreen currentCustomer={currentCustomer} onLogout={handleLogout} updateCustomer={updateCustomer} navigation={navigation} />} 
-        />
-      </Tab.Navigator>
-    </NavigationContainer>
+              if (route.name === 'Request') {
+                iconName = focused ? 'add-circle' : 'add-circle-outline';
+                return <Ionicons name={iconName} size={size} color={color} />;
+              } else if (route.name === 'My Packages') {
+                iconName = focused ? 'cube' : 'cube-outline';
+                return <Ionicons name={iconName} size={size} color={color} />;
+              } else if (route.name === 'Messages') {
+                return <MessagesTabIcon focused={focused} color={color} size={size} />;
+              } else if (route.name === 'Profile') {
+                iconName = focused ? 'person' : 'person-outline';
+                return <Ionicons name={iconName} size={size} color={color} />;
+              }
+            },
+            tabBarActiveTintColor: '#007AFF',
+            tabBarInactiveTintColor: 'gray',
+            headerShown: true,
+            headerTitle: '',
+            headerStyle: {
+              backgroundColor: '#007AFF',
+              height: 60,
+            },
+            headerShadowVisible: false,
+          })}
+        >
+          <Tab.Screen name="Request" component={RequestScreen} />
+          <Tab.Screen name="My Packages" component={MyPackagesScreen} />
+          <Tab.Screen 
+            name="Messages" 
+            children={({ route, navigation }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} route={route} navigation={navigation} />} 
+          />
+          <Tab.Screen 
+            name="Profile" 
+            children={({ navigation }) => <ProfileScreen currentCustomer={currentCustomer} onLogout={handleLogout} updateCustomer={updateCustomer} navigation={navigation} />} 
+          />
+        </Tab.Navigator>
+      </NavigationContainer>
+    </StripeProvider>
   );
 }
