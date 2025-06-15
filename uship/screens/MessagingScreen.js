@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../components/ScreenHeader';
 
 // Import new utilities and components
 import { formatTime, formatDate, isFutureDate } from '../utils/dateUtils';
@@ -309,48 +310,44 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
   };
 
   const handleAcceptNegotiation = (message) => {
-    setSelectedNegotiation(message);
-    setResponseType('accept');
-    submitNegotiationResponse();
+    submitNegotiationResponse(message, 'accept');
   };
 
   const handleRejectNegotiation = (message) => {
-    setSelectedNegotiation(message);
-    setResponseType('reject');
-    submitNegotiationResponse();
+    submitNegotiationResponse(message, 'reject');
   };
 
-  const submitNegotiationResponse = async () => {
-    if (!selectedNegotiation) return;
+  const submitNegotiationResponse = async (message, type) => {
+    if (!message) return;
 
     try {
       let responseMessage = '';
 
-      if (responseType === 'accept') {
+      if (type === 'accept') {
         // Accept the negotiation - update order
-        responseMessage = `✅ I accept your offer for Order #${selectedNegotiation.negotiationData.orderId.slice(-6)}!`;
+        responseMessage = `✅ I accept your offer for Order #${message.negotiationData.orderId.slice(-6)}!`;
         
         // Update the order with the negotiated terms
-        await updateOrder(selectedNegotiation.negotiationData.orderId, {
-          pickupAddress: selectedNegotiation.negotiationData.pickupAddress,
-          destinationAddress: selectedNegotiation.negotiationData.destinationAddress,
-          bidPrice: selectedNegotiation.negotiationData.proposedPrice,
+        await updateOrder(message.negotiationData.orderId, {
+          pickupAddress: message.negotiationData.pickupAddress,
+          destinationAddress: message.negotiationData.destinationAddress,
+          bidPrice: message.negotiationData.proposedPrice,
           accepted: 'yes',
           // Store driver info directly in order like direct acceptance
-          driverId: selectedNegotiation.negotiationData.driverInfo.driverId,
-          driverName: selectedNegotiation.negotiationData.driverInfo.driverName,
-          driverEmail: selectedNegotiation.negotiationData.driverInfo.driverEmail,
-          driverPhone: selectedNegotiation.negotiationData.driverInfo.driverPhone,
+          driverId: message.negotiationData.driverInfo.driverId,
+          driverName: message.negotiationData.driverInfo.driverName,
+          driverEmail: message.negotiationData.driverInfo.driverEmail,
+          driverPhone: message.negotiationData.driverInfo.driverPhone,
           acceptedAt: new Date(),
           status: 'accepted'
         });
 
-      } else if (responseType === 'reject') {
+      } else if (type === 'reject') {
         // Reject the negotiation - make order unfulfilled and available again
-        responseMessage = `❌ I reject your offer for Order #${selectedNegotiation.negotiationData.orderId.slice(-6)}. The order is now available for other drivers.`;
+        responseMessage = `❌ I reject your offer for Order #${message.negotiationData.orderId.slice(-6)}. The order is now available for other drivers.`;
         
         // Reset the order to unfulfilled state
-        await resetOrderToUnfulfilled(selectedNegotiation.negotiationData.orderId);
+        await resetOrderToUnfulfilled(message.negotiationData.orderId);
       }
 
       // Send response message
@@ -361,21 +358,19 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
         message: responseMessage,
         messageType: 'negotiation_response',
         negotiationData: {
-          orderId: selectedNegotiation.negotiationData.orderId,
-          originalNegotiation: selectedNegotiation.negotiationData,
-          response: responseType,
-          status: responseType
+          orderId: message.negotiationData.orderId,
+          originalNegotiation: message.negotiationData,
+          response: type,
+          status: type
         }
       };
 
       await sendCompleteMessage(messageData, selectedConversation.id);
 
       // Update the original negotiation message status
-      await updateMessageStatus(selectedNegotiation.id, responseType);
+      await updateMessageStatus(message.id, type);
 
       Alert.alert('Success', 'Your response has been sent!');
-      
-      setSelectedNegotiation(null);
       
       // Reload messages and conversations
       await loadMessages(selectedConversation.id);
@@ -401,55 +396,57 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
 
   return (
     <View style={styles.container}>
-      <View style={styles.titleContainer}>
-        <Text style={styles.title}>Messages</Text>
-        {totalUnreadCount > 0 && (
-          <View style={styles.notificationBadge}>
-            <Text style={styles.badgeText}>
-              {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
-            </Text>
-          </View>
-        )}
+      <View style={styles.headerWrapper}>
+        <ScreenHeader 
+          icon="chatbubbles-outline"
+          title="Messages"
+          subtitle="Chat with your delivery partners."
+          style={styles.headerStyle}
+        />
       </View>
       
-      {conversations.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Ionicons name="chatbubbles-outline" size={64} color="#ccc" />
-          <Text style={styles.emptyText}>No conversations yet</Text>
-          <Text style={styles.emptySubtext}>Messages will appear here when you accept or create orders</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={conversations}
-          keyExtractor={(item) => item.id}
-          renderItem={renderConversationItem}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
-          contentContainerStyle={styles.listContainer}
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      <View style={styles.contentContainer}>
+        {conversations.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="chatbubbles-outline" size={64} color="#ccc" />
+            <Text style={styles.emptyText}>No conversations yet</Text>
+            <Text style={styles.emptySubtext}>Messages will appear here when you accept or create orders</Text>
+          </View>
+        ) : (
+          <FlatList
+            data={conversations}
+            keyExtractor={(item) => item.id}
+            renderItem={renderConversationItem}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            }
+            contentContainerStyle={styles.listContainer}
+            showsVerticalScrollIndicator={false}
+          />
+        )}
+      </View>
 
       {/* Chat Modal */}
       <Modal
         visible={showChatModal}
         animationType="slide"
         onRequestClose={() => setShowChatModal(false)}
+        presentationStyle="pageSheet"
       >
         <KeyboardAvoidingView 
           style={styles.chatContainer}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
         >
           {/* Chat Header */}
-          <View style={styles.chatHeader}>
+          <View style={styles.modalHeader}>
             <TouchableOpacity
-              style={styles.backButton}
+              style={styles.closeButton}
               onPress={() => setShowChatModal(false)}
             >
-              <Ionicons name="arrow-back" size={24} color="#007AFF" />
+              <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
-            <Text style={styles.chatTitle}>
+            <Text style={styles.modalTitle}>
               {selectedConversation ? getOtherParticipant(selectedConversation).name : 'Chat'}
             </Text>
           </View>
@@ -467,6 +464,8 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
               style={styles.messagesList}
               contentContainerStyle={styles.messagesContent}
               showsVerticalScrollIndicator={false}
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
               ListEmptyComponent={() => (
                 <View style={styles.emptyMessagesContainer}>
                   <Text style={styles.emptyMessagesText}>No messages yet</Text>
@@ -477,14 +476,15 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
           )}
 
           {/* Message Input */}
-          <View style={styles.inputContainer}>
+          <View style={[styles.inputContainer, Platform.OS === 'ios' && styles.iosInputContainer]}>
             <TextInput
-              style={styles.messageInput}
+              style={[styles.messageInput, Platform.OS === 'ios' && styles.iosMessageInput]}
               placeholder="Type a message..."
               value={newMessage}
               onChangeText={setNewMessage}
               multiline={true}
               maxLength={500}
+              textAlignVertical="center"
             />
             <TouchableOpacity
               style={[styles.sendButton, !newMessage.trim() && styles.sendButtonDisabled]}
@@ -504,6 +504,18 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
+  },
+  headerWrapper: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  headerStyle: {
+    marginHorizontal: 0,
+    marginTop: 0,
+    marginBottom: 0,
+  },
+  contentContainer: {
+    flex: 1,
     padding: 20,
   },
   titleContainer: {
@@ -621,24 +633,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#fff',
   },
-  chatHeader: {
+  modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
+    paddingTop: Platform.OS === 'ios' ? 60 : 16,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
     backgroundColor: '#fff',
-    paddingTop: Platform.OS === 'ios' ? 60 : 16,
   },
-  backButton: {
-    padding: 8,
-  },
-  chatTitle: {
+  modalTitle: {
     flex: 1,
     fontSize: 18,
     fontWeight: 'bold',
-    textAlign: 'center',
     color: '#333',
+    textAlign: 'center',
+  },
+  closeButton: {
+    padding: 8,
+    position: 'absolute',
+    left: 16,
+    zIndex: 1,
   },
   messagesList: {
     flex: 1,
@@ -920,5 +935,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#999',
     textAlign: 'center',
+  },
+  iosChatHeader: {
+    paddingTop: 60,
+  },
+  iosInputContainer: {
+    paddingBottom: 20,
+  },
+  iosMessageInput: {
+    paddingTop: 8,
+    paddingBottom: 8,
   },
 }); 

@@ -268,6 +268,25 @@ export const getCustomerPaymentMethods = async (customerId) => {
   try {
     console.log('Getting payment methods for customer:', customerId);
 
+    // First, get the customer to check their default payment method
+    const customerResponse = await fetch(`${API_URL}/customers/${customerId}`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      }
+    });
+
+    const customerData = await customerResponse.json();
+    console.log('Customer Response:', customerData);
+
+    if (!customerResponse.ok) {
+      throw new Error(customerData.error?.message || 'Failed to get customer data');
+    }
+
+    const defaultPaymentMethodId = customerData.invoice_settings?.default_payment_method;
+
+    // Then get all payment methods
     const response = await fetch(`${API_URL}/payment_methods?customer=${customerId}&type=card`, {
       method: 'GET',
       headers: {
@@ -295,12 +314,98 @@ export const getCustomerPaymentMethods = async (customerId) => {
       brand: card.card.brand,
       expMonth: card.card.exp_month,
       expYear: card.card.exp_year,
-      isDefault: card.metadata.isDefault === 'true'
+      isDefault: card.id === defaultPaymentMethodId
     }));
 
     return cards;
   } catch (error) {
     console.error('Error getting payment methods:', {
+      message: error.message,
+      stack: error.stack,
+      response: error.response
+    });
+    throw error;
+  }
+};
+
+export const setDefaultPaymentMethod = async (customerId, paymentMethodId) => {
+  try {
+    console.log('Setting default payment method:', { customerId, paymentMethodId });
+
+    // First, update the customer's default payment method
+    const customerParams = new URLSearchParams();
+    customerParams.append('invoice_settings[default_payment_method]', paymentMethodId);
+
+    const customerResponse = await fetch(`${API_URL}/customers/${customerId}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Stripe-Version': '2023-10-16'
+      },
+      body: customerParams.toString()
+    });
+
+    const customerData = await customerResponse.json();
+    console.log('Set Default Payment Method Response:', customerData);
+
+    if (!customerResponse.ok) {
+      throw new Error(customerData.error?.message || 'Failed to set default payment method');
+    }
+
+    // Then, update the payment method's metadata
+    const metadataParams = new URLSearchParams();
+    metadataParams.append('metadata[isDefault]', 'true');
+
+    const metadataResponse = await fetch(`${API_URL}/payment_methods/${paymentMethodId}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Stripe-Version': '2023-10-16'
+      },
+      body: metadataParams.toString()
+    });
+
+    const metadataData = await metadataResponse.json();
+    console.log('Update Payment Method Metadata Response:', metadataData);
+
+    if (!metadataResponse.ok) {
+      throw new Error(metadataData.error?.message || 'Failed to update payment method metadata');
+    }
+
+    return metadataData;
+  } catch (error) {
+    console.error('Error setting default payment method:', {
+      message: error.message,
+      stack: error.stack,
+      response: error.response
+    });
+    throw error;
+  }
+};
+
+export const deletePaymentMethod = async (paymentMethodId) => {
+  try {
+    console.log('Deleting payment method:', paymentMethodId);
+
+    const response = await fetch(`${API_URL}/payment_methods/${paymentMethodId}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Stripe-Version': '2023-10-16'
+      }
+    });
+
+    if (!response.ok) {
+      const responseData = await response.json();
+      throw new Error(responseData.error?.message || 'Failed to delete payment method');
+    }
+
+    return true;
+  } catch (error) {
+    console.error('Error deleting payment method:', {
       message: error.message,
       stack: error.stack,
       response: error.response

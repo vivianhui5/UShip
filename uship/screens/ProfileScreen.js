@@ -16,7 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ScreenHeader from '../components/ScreenHeader';
-import { createStripeCustomer, getCustomerPaymentMethods, savePaymentMethod } from '../services/stripeService';
+import { createStripeCustomer, getCustomerPaymentMethods, savePaymentMethod, setDefaultPaymentMethod, deletePaymentMethod } from '../services/stripeService';
 import { CardField, useStripe } from '@stripe/stripe-react-native';
 
 const getCardBrandColor = (brand) => {
@@ -305,6 +305,44 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
     setLoadingCards(false);
   };
 
+  const handleSetDefaultCard = async (cardId) => {
+    try {
+      await setDefaultPaymentMethod(currentCustomer.stripeCustomerId, cardId);
+      await loadSavedCards(); // Refresh the card list
+      Alert.alert('Success', 'Default card updated successfully');
+    } catch (error) {
+      console.error('Error setting default card:', error);
+      Alert.alert('Error', 'Failed to update default card. Please try again.');
+    }
+  };
+
+  const handleDeleteCard = async (cardId) => {
+      Alert.alert(
+      'Delete Card',
+      'Are you sure you want to delete this card?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel'
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deletePaymentMethod(cardId);
+              await loadSavedCards(); // Refresh the card list
+              Alert.alert('Success', 'Card deleted successfully');
+            } catch (error) {
+              console.error('Error deleting card:', error);
+              Alert.alert('Error', 'Failed to delete card. Please try again.');
+            }
+            }
+          }
+        ]
+      );
+  };
+
   const renderPaymentSection = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
@@ -320,10 +358,13 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
                 <ActivityIndicator size="small" color="#007AFF" />
                 <Text style={styles.loadingText}>Loading payment methods...</Text>
       </View>
-            ) : savedCards.length > 0 ? (
+            ) : (
               <View style={styles.savedCardsContainer}>
                 {savedCards.map((card) => (
-                  <View key={card.id} style={styles.cardItem}>
+                  <View key={card.id} style={[
+                    styles.cardItem,
+                    card.isDefault && styles.defaultCardItem
+                  ]}>
                     <View style={styles.cardInfo}>
             <Ionicons 
                         name="card-outline" 
@@ -331,38 +372,56 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
                         color={getCardBrandColor(card.brand)} 
                       />
                       <View style={styles.cardDetails}>
-                        <Text style={styles.cardBrand}>
-                          {card.brand.toUpperCase()} •••• {card.last4}
+                        <View style={styles.cardHeader}>
+                          <Text style={styles.cardBrand}>
+                            {card.brand.toUpperCase()} •••• {card.last4}
             </Text>
+          </View>
                         <Text style={styles.cardExpiry}>
                           Expires {card.expMonth.toString().padStart(2, '0')}/{card.expYear}
             </Text>
         </View>
         </View>
+                    <View style={styles.cardActions}>
+                      {card.isDefault ? (
+                        <View style={styles.defaultStatus}>
+                          <Ionicons name="checkmark-circle" size={20} color="#28a745" />
+                          <Text style={styles.defaultStatusText}>Default Card</Text>
         </View>
-                ))}
-        </View>
-            ) : (
-              <View style={styles.paymentSetup}>
-                <Text style={styles.paymentSetupText}>
-                  No payment methods saved. Add a card to make payments easier.
-          </Text>
+                      ) : (
           <TouchableOpacity
-                  style={styles.setupPaymentButton}
-                  onPress={handleSetupPayment}
-          >
-                  <Ionicons name="add-circle-outline" size={20} color="#fff" />
-                  <Text style={styles.setupPaymentButtonText}>Add Payment Method</Text>
-          </TouchableOpacity>
-        </View>
+                          style={styles.setDefaultButton}
+                          onPress={() => handleSetDefaultCard(card.id)}
+                        >
+                          <Text style={styles.setDefaultButtonText}>Set as Default</Text>
+              </TouchableOpacity>
+            )}
+              <TouchableOpacity
+                        style={styles.deleteButton}
+                        onPress={() => handleDeleteCard(card.id)}
+              >
+                        <Ionicons name="trash-outline" size={20} color="#dc3545" />
+              </TouchableOpacity>
+                </View>
+                  </View>
+                ))}
+                
+                    <TouchableOpacity
+                  style={styles.addCardButton}
+                  onPress={() => setShowCardModal(true)}
+                >
+                  <Ionicons name="add-circle-outline" size={24} color="#007AFF" />
+                  <Text style={styles.addCardButtonText}>Add New Card</Text>
+                  </TouchableOpacity>
+              </View>
             )}
           </>
         ) : (
           <View style={styles.paymentSetup}>
             <Text style={styles.paymentSetupText}>
               Set up your payment method to start shipping packages
-                </Text>
-                    <TouchableOpacity
+        </Text>
+          <TouchableOpacity
               style={[styles.setupPaymentButton, settingUpPayment && styles.setupPaymentButtonDisabled]}
               onPress={handleSetupPayment}
               disabled={settingUpPayment}
@@ -375,12 +434,12 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
                   <Text style={styles.setupPaymentButtonText}>Set Up Payment</Text>
                 </>
               )}
-                  </TouchableOpacity>
-              </View>
-            )}
-          </View>
+          </TouchableOpacity>
+        </View>
+        )}
       </View>
-    );
+    </View>
+  );
 
   return (
     <View style={styles.container}>
@@ -823,13 +882,17 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   cardItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#f8f9fa',
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 10,
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  defaultCardItem: {
+    borderColor: '#28a745',
+    borderWidth: 2,
+    backgroundColor: '#f0fff4',
   },
   cardInfo: {
     flexDirection: 'row',
@@ -837,6 +900,13 @@ const styles = StyleSheet.create({
   },
   cardDetails: {
     marginLeft: 12,
+    flex: 1,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
   },
   cardBrand: {
     fontSize: 16,
@@ -846,7 +916,61 @@ const styles = StyleSheet.create({
   cardExpiry: {
     fontSize: 14,
     color: '#666',
-    marginTop: 2,
+  },
+  defaultStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#28a745',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  defaultStatusText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: 12,
+    gap: 8,
+  },
+  setDefaultButton: {
+    backgroundColor: '#f8f9fa',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#007AFF',
+  },
+  setDefaultButtonText: {
+    color: '#007AFF',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  deleteButton: {
+    padding: 8,
+  },
+  addCardButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#007AFF',
+    borderStyle: 'dashed',
+    marginTop: 8,
+  },
+  addCardButtonText: {
+    color: '#007AFF',
+    fontSize: 16,
+    fontWeight: '600',
+    marginLeft: 8,
   },
   loadingContainer: {
     alignItems: 'center',
