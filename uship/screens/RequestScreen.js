@@ -252,9 +252,9 @@ export default function RequestScreen() {
         providers: rates.rates?.map(rate => rate.provider) || []
       });
 
-      // Filter for UPS and FedEx rates
+      // Filter for UPS, FedEx, and USPS rates
       const filteredRates = rates.rates
-        .filter(rate => rate.provider === 'UPS' || rate.provider === 'FedEx')
+        .filter(rate => ['UPS', 'FedEx', 'USPS'].includes(rate.provider))
         .map(rate => ({
           provider: rate.provider,
           service: rate.servicelevel.name,
@@ -278,7 +278,25 @@ export default function RequestScreen() {
   };
 
   useEffect(() => {
-    console.log('🔄 Form data changed, preparing to calculate estimates...');
+    console.log('�� Form data changed, checking fields...');
+    
+    // Check if any required fields are missing
+    const hasRequiredFields = 
+      formData.pickupAddress && 
+      formData.destinationAddress && 
+      formData.length && 
+      formData.width && 
+      formData.height && 
+      formData.weight;
+
+    if (!hasRequiredFields) {
+      console.log('❌ Missing required fields, clearing estimates');
+      setCarrierEstimates([]);
+      setLoadingEstimates(false);
+      return;
+    }
+
+    // Only proceed with getting estimates if all required fields are present
     const timer = setTimeout(() => {
       console.log('⏰ Debounce timer completed, calculating estimates...');
       getShippingEstimates();
