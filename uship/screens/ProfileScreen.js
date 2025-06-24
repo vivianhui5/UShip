@@ -11,7 +11,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
-  ActivityIndicator
+  ActivityIndicator,
+  Animated
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -61,6 +62,11 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
   const [cardForm, setCardForm] = useState({ complete: false });
   const [addingCard, setAddingCard] = useState(false);
   const { createToken, createPaymentMethod } = useStripe();
+
+  // Change default expanded state to false
+  const [isProfileExpanded, setIsProfileExpanded] = useState(false);
+  // Start with height at 0 since it's closed by default
+  const [profileHeight] = useState(new Animated.Value(0));
 
   useEffect(() => {
     if (currentCustomer) {
@@ -343,6 +349,18 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
       );
   };
 
+  // Modify animation function for smoother transition
+  const toggleProfileSection = () => {
+    const toValue = isProfileExpanded ? 0 : 1;
+    setIsProfileExpanded(!isProfileExpanded);
+    
+    Animated.timing(profileHeight, {
+      toValue,
+      duration: 300,
+      useNativeDriver: false
+    }).start();
+  };
+
   const renderPaymentSection = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
@@ -443,10 +461,10 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
 
   return (
     <View style={styles.container}>
-      <ScreenHeader
-        icon="person-outline"
-        title="Profile"
-        subtitle="Manage your account settings and preferences."
+      <ScreenHeader 
+        title="Profile" 
+        icon="person"
+        showBackground
       />
 
     <ScrollView 
@@ -462,26 +480,58 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
       >
         {/* Profile Info Section */}
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="person-outline" size={24} color="#007AFF" />
-            <Text style={styles.sectionTitle}>Profile Information</Text>
-      </View>
+          <TouchableOpacity 
+            style={styles.sectionHeader}
+            onPress={toggleProfileSection}
+          >
+            <View style={styles.headerLeft}>
+              <Ionicons name="person-outline" size={24} color="#007AFF" />
+              <Text style={styles.sectionTitle}>Profile Information</Text>
+            </View>
+            <Ionicons 
+              name={isProfileExpanded ? "chevron-up" : "chevron-down"} 
+              size={24} 
+              color="#666" 
+            />
+          </TouchableOpacity>
 
-          <View style={styles.profileInfo}>
+          <Animated.View style={[
+            styles.profileInfo,
+            {
+              maxHeight: profileHeight.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, 1000]
+              }),
+              opacity: profileHeight.interpolate({
+                inputRange: [0, 0.5, 1],
+                outputRange: [0, 0, 1]
+              }),
+              marginBottom: profileHeight.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, 20]
+              }),
+              transform: [{
+                translateY: profileHeight.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-20, 0]
+                })
+              }]
+            }
+          ]}>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Username</Text>
               <Text style={styles.infoValue}>{currentCustomer?.username || 'Not set'}</Text>
-      </View>
+            </View>
 
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Email</Text>
               <Text style={styles.infoValue}>{currentCustomer?.email || 'Not set'}</Text>
-      </View>
+            </View>
 
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Phone</Text>
               <Text style={styles.infoValue}>{currentCustomer?.phoneNumber || 'Not set'}</Text>
-      </View>
+            </View>
 
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Address</Text>
@@ -489,18 +539,18 @@ export default function ProfileScreen({ currentCustomer, onLogout, updateCustome
                 {currentCustomer?.address?.street ? 
                   `${currentCustomer.address.street}, ${currentCustomer.address.city}, ${currentCustomer.address.state} ${currentCustomer.address.zipCode}` : 
                   'Not set'}
-                  </Text>
-                </View>
+              </Text>
             </View>
             
-              <TouchableOpacity
-            style={styles.editButton}
-          onPress={handleEditProfile}
-        >
-            <Ionicons name="pencil" size={20} color="#fff" />
-            <Text style={styles.editButtonText}>Edit Profile</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={styles.editButton}
+              onPress={handleEditProfile}
+            >
+              <Ionicons name="pencil" size={20} color="#fff" />
+              <Text style={styles.editButtonText}>Edit Profile</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
 
         {/* Payment Section */}
         {renderPaymentSection()}
@@ -717,7 +767,13 @@ const styles = StyleSheet.create({
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 15,
+    justifyContent: 'space-between',
+    marginBottom: 0,
+    paddingVertical: 5,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   sectionTitle: {
     fontSize: 18,
@@ -726,7 +782,7 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   profileInfo: {
-    marginBottom: 20,
+    overflow: 'hidden',
   },
   infoRow: {
     flexDirection: 'row',
@@ -754,6 +810,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#007AFF',
     padding: 12,
     borderRadius: 8,
+    marginTop: 15,
   },
   editButtonText: {
     color: '#fff',

@@ -474,7 +474,8 @@ export default function RequestScreen() {
     <View style={styles.container}>
       <ScreenHeader 
         title="Create Delivery Request" 
-        subtitle="Fill out the form below to create a new delivery request."
+        icon="search"
+        showBackground
       />
 
       <ScrollView style={styles.scrollView}>

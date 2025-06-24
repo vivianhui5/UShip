@@ -396,14 +396,11 @@ export default function MessagingScreen({ onUnreadCountChange, route, navigation
 
   return (
     <View style={styles.container}>
-      <View style={styles.headerWrapper}>
-        <ScreenHeader 
-          icon="chatbubbles-outline"
-          title="Messages"
-          subtitle="Chat with your delivery partners."
-          style={styles.headerStyle}
-        />
-      </View>
+      <ScreenHeader 
+        title="Messages" 
+        icon="chatbubbles"
+        showBackground
+      />
       
       <View style={styles.contentContainer}>
         {conversations.length === 0 ? (

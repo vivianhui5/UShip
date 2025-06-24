@@ -314,9 +314,10 @@ export default function MyPackagesScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader
-        title="My Packages"
-        subtitle="Track your packages."
+      <ScreenHeader 
+        title="My Packages" 
+        icon="cube"
+        showBackground
       />
 
       <View style={styles.tabBarWrapper}>

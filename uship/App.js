@@ -3,7 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, ActivityIndicator } from 'react-native';
+import { View, Text, ActivityIndicator, StatusBar, Platform } from 'react-native';
 import { StripeProvider } from '@stripe/stripe-react-native';
 
 // Import screens
@@ -133,6 +133,25 @@ export default function App() {
     }
   };
 
+  const styles = {
+    iconContainer: {
+      width: 45,
+      height: 45,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderRadius: 14,
+      backgroundColor: 'transparent',
+    },
+    iconContainerActive: {
+      backgroundColor: '#007AFF',
+    },
+    headerTitle: {
+      fontSize: 17,
+      fontWeight: '600',
+      color: '#333',
+    },
+  };
+
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
@@ -172,52 +191,77 @@ export default function App() {
   }
 
   return (
-    <StripeProvider
-      publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
-      urlScheme="uship" // required for 3D Secure and returning to your app
-    >
-      <NavigationContainer>
-        <Tab.Navigator
-          screenOptions={({ route }) => ({
-            tabBarIcon: ({ focused, color, size }) => {
-              let iconName;
+    <>
+      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+      <StripeProvider
+        publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
+        urlScheme="uship" // required for 3D Secure and returning to your app
+      >
+        <NavigationContainer>
+          <Tab.Navigator
+            screenOptions={({ route }) => ({
+              tabBarIcon: ({ focused, color, size }) => {
+                let iconName;
 
-              if (route.name === 'Request') {
-                iconName = focused ? 'add-circle' : 'add-circle-outline';
-                return <Ionicons name={iconName} size={size} color={color} />;
-              } else if (route.name === 'My Packages') {
-                iconName = focused ? 'cube' : 'cube-outline';
-                return <Ionicons name={iconName} size={size} color={color} />;
-              } else if (route.name === 'Messages') {
-                return <MessagesTabIcon focused={focused} color={color} size={size} />;
-              } else if (route.name === 'Profile') {
-                iconName = focused ? 'person' : 'person-outline';
-                return <Ionicons name={iconName} size={size} color={color} />;
-              }
-            },
-            tabBarActiveTintColor: '#007AFF',
-            tabBarInactiveTintColor: 'gray',
-            headerShown: true,
-            headerTitle: '',
-            headerStyle: {
-              backgroundColor: '#007AFF',
-              height: 60,
-            },
-            headerShadowVisible: false,
-          })}
-        >
-          <Tab.Screen name="Request" component={RequestScreen} />
-          <Tab.Screen name="My Packages" component={MyPackagesScreen} />
-          <Tab.Screen 
-            name="Messages" 
-            children={({ route, navigation }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} route={route} navigation={navigation} />} 
-          />
-          <Tab.Screen 
-            name="Profile" 
-            children={({ navigation }) => <ProfileScreen currentCustomer={currentCustomer} onLogout={handleLogout} updateCustomer={updateCustomer} navigation={navigation} />} 
-          />
-        </Tab.Navigator>
-      </NavigationContainer>
-    </StripeProvider>
+                if (route.name === 'Find Deliveries') {
+                  iconName = focused ? 'search' : 'search-outline';
+                  return (
+                    <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
+                      <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#007AFF'} />
+                    </View>
+                  );
+                } else if (route.name === 'My Deliveries') {
+                  iconName = focused ? 'cube' : 'cube-outline';
+                  return (
+                    <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
+                      <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#007AFF'} />
+                    </View>
+                  );
+                } else if (route.name === 'Messages') {
+                  return (
+                    <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
+                      <MessagesTabIcon focused={focused} color={focused ? '#fff' : '#007AFF'} size={22} />
+                    </View>
+                  );
+                } else if (route.name === 'Profile') {
+                  iconName = focused ? 'person' : 'person-outline';
+                  return (
+                    <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
+                      <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#007AFF'} />
+                    </View>
+                  );
+                }
+              },
+              tabBarActiveTintColor: '#007AFF',
+              tabBarInactiveTintColor: '#007AFF',
+              headerShown: false,
+              tabBarStyle: {
+                backgroundColor: '#fff',
+                height: Platform.OS === 'ios' ? 90 : 75,
+                paddingTop: 12,
+                paddingBottom: Platform.OS === 'ios' ? 30 : 12,
+                borderTopWidth: 1,
+                borderTopColor: '#f0f0f0',
+              },
+              tabBarShowLabel: false,
+              tabBarItemStyle: {
+                paddingVertical: 8,
+              },
+            })}
+          >
+            <Tab.Screen name="Find Deliveries" component={RequestScreen} />
+            <Tab.Screen name="My Deliveries" component={MyPackagesScreen} />
+            <Tab.Screen 
+              name="Messages" 
+              children={({ route, navigation }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} route={route} navigation={navigation} />} 
+            />
+            <Tab.Screen 
+              name="Profile" 
+              children={({ navigation }) => <ProfileScreen currentCustomer={currentCustomer} onLogout={handleLogout} updateCustomer={updateCustomer} navigation={navigation} />} 
+            />
+          </Tab.Navigator>
+        </NavigationContainer>
+      </StripeProvider>
+    </>
   );
 }
