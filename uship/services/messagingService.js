@@ -148,6 +148,89 @@ export const getConversationMessages = async (conversationId) => {
 };
 
 /**
+ * Get messages for an order
+ * @param {string} orderId - Order ID
+ * @returns {Promise<Array>} Array of messages
+ */
+export const getMessages = async (orderId) => {
+  try {
+    console.log('🔍 Getting messages for order:', orderId);
+    const messagesRef = collection(db, 'messages');
+    const q = query(
+      messagesRef,
+      where('orderId', '==', orderId)
+    );
+
+    const querySnapshot = await getDocs(q);
+    console.log('🔍 Found', querySnapshot.size, 'messages for order');
+    
+    const messages = [];
+    querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      messages.push({
+        id: doc.id,
+        ...data,
+      });
+    });
+
+    // Sort by creation date (oldest first for chat display)
+    messages.sort((a, b) => {
+      const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
+      const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
+      return dateA - dateB;
+    });
+
+    console.log('✅ Returning', messages.length, 'messages sorted by creation date');
+    return messages;
+  } catch (error) {
+    console.error('Error loading messages for order:', error);
+    throw error;
+  }
+};
+
+/**
+ * Mark messages as read for a user in an order
+ * @param {string} orderId - Order ID
+ * @param {string} userId - User ID who is reading the messages
+ * @returns {Promise<void>}
+ */
+export const markMessagesAsRead = async (orderId, userId) => {
+  try {
+    console.log('📖 Marking messages as read for order:', orderId, 'user:', userId);
+    const messagesRef = collection(db, 'messages');
+    const q = query(
+      messagesRef,
+      where('orderId', '==', orderId),
+      where('senderId', '!=', userId)
+    );
+
+    const querySnapshot = await getDocs(q);
+    console.log('📖 Found', querySnapshot.size, 'messages to mark as read');
+    
+    const updatePromises = [];
+    querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      if (!data.readBy || !data.readBy.includes(userId)) {
+        const readBy = data.readBy || [];
+        readBy.push(userId);
+        updatePromises.push(
+          updateDoc(doc.ref, {
+            readBy: readBy,
+            readAt: new Date()
+          })
+        );
+      }
+    });
+
+    await Promise.all(updatePromises);
+    console.log('✅ Marked', updatePromises.length, 'messages as read');
+  } catch (error) {
+    console.error('Error marking messages as read:', error);
+    // Don't throw error for read receipts - it's not critical
+  }
+};
+
+/**
  * Send a message
  * @param {Object} messageData - Message data
  * @returns {Promise<string>} Message ID

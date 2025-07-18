@@ -1,441 +1,116 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  Modal,
-  ActivityIndicator
-} from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
-import DeadlinePicker from '../components/DeadlinePicker';
 import AddressInput from '../components/AddressInput';
-import { createOrder } from '../services/orderService';
-import { getCustomerPaymentMethods } from '../services/stripeService';
+import DeadlinePicker from '../components/DeadlinePicker';
 import ShippingEstimates from '../components/ShippingEstimates';
+import PaymentMethodsModal from '../components/PaymentMethodsModal';
+import { createOrder } from '../services/orderService';
+import { useAuth } from '../context/AuthContext';
 
-const SHIPPO_TOKEN = 'REDACTED';
-
-// Create a function to make the API call
-const getShippoRates = async (shipment) => {
-  try {
-    const response = await fetch('https://api.goshippo.com/shipments/', {
-      method: 'POST',
-      headers: {
-        'Authorization': `ShippoToken ${SHIPPO_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(shipment),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error('Error calling Shippo API:', error);
-    throw error;
-  }
-};
-
-// Helper function to get color based on card brand
-const getCardBrandColor = (brand) => {
-  switch (brand.toLowerCase()) {
-    case 'visa':
-      return '#1A1F71';
-    case 'mastercard':
-      return '#EB001B';
-    case 'amex':
-      return '#2E77BB';
-    case 'discover':
-      return '#FF6000';
-    case 'jcb':
-      return '#0B4EA2';
-    case 'dinersclub':
-      return '#0079BE';
-    default:
-      return '#666666';
-  }
-};
-
-export default function RequestScreen() {
-  const navigation = useNavigation();
-  const [loading, setLoading] = useState(false);
-  const [loadingPaymentMethods, setLoadingPaymentMethods] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(null);
-  const [paymentMethods, setPaymentMethods] = useState([]);
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(null);
+export default function RequestScreen({ navigation }) {
+  const { customerProfile } = useAuth();
+  
+  // Form data state
   const [formData, setFormData] = useState({
     pickupAddress: '',
     destinationAddress: '',
+    bidPrice: '',
     length: '',
     width: '',
     height: '',
     weight: '',
-    bidPrice: '',
     notes: ''
   });
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  
+  // Other state variables
+  const [selectedDate, setSelectedDate] = useState(new Date());
   const [carrierEstimates, setCarrierEstimates] = useState([]);
   const [loadingEstimates, setLoadingEstimates] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    loadPaymentMethods();
-  }, []);
-
-  const loadPaymentMethods = async () => {
-    try {
-      setLoadingPaymentMethods(true);
-      const userDataString = await AsyncStorage.getItem('currentCustomer');
-      if (!userDataString) {
-        throw new Error('User not found');
-      }
-      const currentCustomer = JSON.parse(userDataString);
-      
-      if (currentCustomer.stripeCustomerId) {
-        const methods = await getCustomerPaymentMethods(currentCustomer.stripeCustomerId);
-        setPaymentMethods(methods);
-        // Set the default payment method if available
-        const defaultMethod = methods.find(method => method.isDefault);
-        if (defaultMethod) {
-          setSelectedPaymentMethod(defaultMethod);
-        }
-      }
-    } catch (error) {
-      console.error('Error loading payment methods:', error);
-      Alert.alert('Error', 'Failed to load payment methods');
-    } finally {
-      setLoadingPaymentMethods(false);
-    }
+  // Function to calculate estimated price
+  const calculateEstimatedPrice = () => {
+    // Basic pricing logic - can be enhanced
+    const basePrice = 25;
+    const weightMultiplier = formData.weight ? parseFloat(formData.weight) * 0.5 : 0;
+    return Math.max(basePrice + weightMultiplier, 25);
   };
 
   const handleSubmit = async () => {
+    if (!customerProfile) {
+      Alert.alert('Error', 'Please log in to submit a request');
+      return;
+    }
+
+    if (!formData.pickupAddress || !formData.destinationAddress) {
+      Alert.alert('Error', 'Please fill in pickup and destination addresses');
+      return;
+    }
+
     try {
       setLoading(true);
-      
-      // Get current user data
-      const userDataString = await AsyncStorage.getItem('currentCustomer');
-      if (!userDataString) {
-        throw new Error('User not found');
-      }
-      const currentCustomer = JSON.parse(userDataString);
+      console.log('Creating order with customer:', customerProfile.id);
 
-      // Validate form data
-      if (!formData.pickupAddress || !formData.destinationAddress) {
-        throw new Error('Please enter both pickup and destination addresses');
-      }
-      if (!formData.length || !formData.width || !formData.height || !formData.weight) {
-        throw new Error('Please enter all package dimensions and weight');
-      }
-      if (!formData.bidPrice) {
-        throw new Error('Please enter a bid price');
-      }
-      if (!selectedPaymentMethod) {
-        throw new Error('Please select a payment method');
-      }
-
-      // Create order
       const orderData = {
-        ...formData,
-        userId: currentCustomer.id,
-        userName: currentCustomer.username,
-        userEmail: currentCustomer.email,
+        customerId: customerProfile.id,
+        customerName: customerProfile.username,
+        customerEmail: customerProfile.email,
+        pickupAddress: formData.pickupAddress,
+        destinationAddress: formData.destinationAddress,
+        deadline: selectedDate.toISOString(),
+        packageType: 'general',
+        packageWeight: formData.weight ? parseFloat(formData.weight) : 0,
+        packageDimensions: {
+          length: formData.length ? parseFloat(formData.length) : 0,
+          width: formData.width ? parseFloat(formData.width) : 0,
+          height: formData.height ? parseFloat(formData.height) : 0,
+        },
+        specialInstructions: formData.notes,
+        estimatedPrice: calculateEstimatedPrice(),
+        bidPrice: formData.bidPrice ? parseFloat(formData.bidPrice) : 0,
         status: 'pending',
-        accepted: '',
         createdAt: new Date(),
-        type: 'package-request',
-        deadline: selectedDate,
-        paymentMethodId: selectedPaymentMethod.id,
-        stripeCustomerId: currentCustomer.stripeCustomerId
       };
 
-      await createOrder(orderData);
+      console.log('Order data:', orderData);
       
+      const orderId = await createOrder(orderData);
+      console.log('Order created successfully:', orderId);
+
       Alert.alert(
         'Success!',
-        'Your delivery request has been created successfully. Your card will only be charged after the package is delivered.',
+        'Your shipping request has been submitted. You\'ll receive notifications when drivers respond.',
         [
           {
-            text: 'View My Packages',
-            onPress: () => navigation.navigate('My Packages')
-          },
-          {
-            text: 'Create Another',
+            text: 'OK',
             onPress: () => {
+              // Reset form
               setFormData({
                 pickupAddress: '',
                 destinationAddress: '',
+                bidPrice: '',
                 length: '',
                 width: '',
                 height: '',
                 weight: '',
-                bidPrice: '',
                 notes: ''
               });
-              setSelectedDate(null);
+              setSelectedDate(new Date());
+              navigation.navigate('My Packages');
             }
           }
         ]
       );
     } catch (error) {
       console.error('Error creating order:', error);
-      Alert.alert('Error', error.message || 'Failed to create delivery request');
+      Alert.alert('Error', 'Failed to submit request. Please try again.');
     } finally {
       setLoading(false);
     }
   };
-
-  const getShippingEstimates = async () => {
-    if (!formData.pickupAddress || !formData.destinationAddress || 
-        !formData.length || !formData.width || !formData.height || !formData.weight) {
-      console.log('⚠️ Missing required fields for shipping estimates:', {
-        pickupAddress: !!formData.pickupAddress,
-        destinationAddress: !!formData.destinationAddress,
-        length: !!formData.length,
-        width: !!formData.width,
-        height: !!formData.height,
-        weight: !!formData.weight
-      });
-      return;
-    }
-
-    try {
-      console.log('🚀 Starting shipping estimate calculation...');
-      setLoadingEstimates(true);
-      
-      // Create shipment object
-      const shipment = {
-        address_from: {
-          street1: formData.pickupAddress,
-          city: "San Francisco",
-          state: "CA",
-          zip: "94105",
-          country: "US",
-          validate: true
-        },
-        address_to: {
-          street1: formData.destinationAddress,
-          city: "San Francisco",
-          state: "CA",
-          zip: "94105",
-          country: "US",
-          validate: true
-        },
-        parcels: [{
-          length: parseFloat(formData.length),
-          width: parseFloat(formData.width),
-          height: parseFloat(formData.height),
-          distance_unit: "in",
-          weight: parseFloat(formData.weight),
-          mass_unit: "lb"
-        }]
-      };
-
-      console.log('📦 Shipment details:', {
-        from: shipment.address_from,
-        to: shipment.address_to,
-        parcel: shipment.parcels[0]
-      });
-
-      console.log('📡 Calling Shippo API...');
-      const rates = await getShippoRates(shipment);
-
-      console.log('📊 Received rates from Shippo:', {
-        totalRates: rates.rates?.length || 0,
-        providers: rates.rates?.map(rate => rate.provider) || []
-      });
-
-      // Filter for UPS, FedEx, and USPS rates
-      const filteredRates = rates.rates
-        .filter(rate => ['UPS', 'FedEx', 'USPS'].includes(rate.provider))
-        .map(rate => ({
-          provider: rate.provider,
-          service: rate.servicelevel.name,
-          price: rate.amount,
-          currency: rate.currency
-        }));
-
-      console.log('✅ Filtered carrier estimates:', filteredRates);
-      setCarrierEstimates(filteredRates);
-    } catch (error) {
-      console.error('❌ Error getting shipping estimates:', {
-        message: error.message,
-        stack: error.stack,
-        response: error.response?.data
-      });
-      Alert.alert('Error', 'Failed to get shipping estimates');
-    } finally {
-      setLoadingEstimates(false);
-      console.log('🏁 Finished shipping estimate calculation');
-    }
-  };
-
-  useEffect(() => {
-    console.log('�� Form data changed, checking fields...');
-    
-    // Check if any required fields are missing
-    const hasRequiredFields = 
-      formData.pickupAddress && 
-      formData.destinationAddress && 
-      formData.length && 
-      formData.width && 
-      formData.height && 
-      formData.weight;
-
-    if (!hasRequiredFields) {
-      console.log('❌ Missing required fields, clearing estimates');
-      setCarrierEstimates([]);
-      setLoadingEstimates(false);
-      return;
-    }
-
-    // Only proceed with getting estimates if all required fields are present
-    const timer = setTimeout(() => {
-      console.log('⏰ Debounce timer completed, calculating estimates...');
-      getShippingEstimates();
-    }, 1000);
-
-    return () => {
-      console.log('🧹 Cleaning up debounce timer');
-      clearTimeout(timer);
-    };
-  }, [formData.pickupAddress, formData.destinationAddress, 
-      formData.length, formData.width, formData.height, formData.weight]);
-
-  const renderPaymentMethodSection = () => (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <Ionicons name="card-outline" size={24} color="#007AFF" />
-        <Text style={styles.sectionTitle}>Payment Method</Text>
-      </View>
-      
-      {loadingPaymentMethods ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="small" color="#007AFF" />
-          <Text style={styles.loadingText}>Loading payment methods...</Text>
-        </View>
-      ) : paymentMethods.length === 0 ? (
-        <TouchableOpacity
-          style={styles.addPaymentButton}
-          onPress={() => navigation.navigate('Profile')}
-        >
-          <Ionicons name="add-circle-outline" size={24} color="#007AFF" />
-          <Text style={styles.addPaymentButtonText}>Add Payment Method</Text>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity
-          style={styles.paymentMethodSelector}
-          onPress={() => setShowPaymentModal(true)}
-        >
-          {selectedPaymentMethod ? (
-            <View style={styles.selectedPaymentMethod}>
-              <Ionicons 
-                name="card-outline" 
-                size={24} 
-                color={getCardBrandColor(selectedPaymentMethod.brand)} 
-              />
-              <View style={styles.paymentMethodInfo}>
-                <Text style={styles.paymentMethodBrand}>
-                  {selectedPaymentMethod.brand.toUpperCase()} •••• {selectedPaymentMethod.last4}
-                </Text>
-                <Text style={styles.paymentMethodExpiry}>
-                  Expires {selectedPaymentMethod.expMonth.toString().padStart(2, '0')}/{selectedPaymentMethod.expYear}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={24} color="#666" />
-            </View>
-          ) : (
-            <View style={styles.selectPaymentMethod}>
-              <Ionicons name="card-outline" size={24} color="#666" />
-              <Text style={styles.selectPaymentMethodText}>Select Payment Method</Text>
-              <Ionicons name="chevron-forward" size={24} color="#666" />
-            </View>
-          )}
-        </TouchableOpacity>
-      )}
-      
-      <View style={styles.paymentInfoContainer}>
-        <Ionicons name="information-circle-outline" size={16} color="#666" />
-        <Text style={styles.paymentInfoText}>
-          Your card will not be charged until the package is delivered
-        </Text>
-      </View>
-    </View>
-  );
-
-  const renderPaymentMethodModal = () => (
-    <Modal
-      visible={showPaymentModal}
-      animationType="slide"
-      transparent={true}
-    >
-      <View style={styles.modalContainer}>
-        <View style={styles.modalContent}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Select Payment Method</Text>
-            <TouchableOpacity onPress={() => setShowPaymentModal(false)}>
-              <Ionicons name="close" size={24} color="#666" />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={styles.modalScrollContent}>
-            {paymentMethods.map((method) => (
-              <TouchableOpacity
-                key={method.id}
-                style={[
-                  styles.paymentMethodOption,
-                  selectedPaymentMethod?.id === method.id && styles.selectedPaymentMethodOption
-                ]}
-                onPress={() => {
-                  setSelectedPaymentMethod(method);
-                  setShowPaymentModal(false);
-                }}
-              >
-                <View style={styles.paymentMethodOptionContent}>
-                  <Ionicons 
-                    name="card-outline" 
-                    size={24} 
-                    color={getCardBrandColor(method.brand)} 
-                  />
-                  <View style={styles.paymentMethodOptionInfo}>
-                    <Text style={styles.paymentMethodOptionBrand}>
-                      {method.brand.toUpperCase()} •••• {method.last4}
-                    </Text>
-                    <Text style={styles.paymentMethodOptionExpiry}>
-                      Expires {method.expMonth.toString().padStart(2, '0')}/{method.expYear}
-                    </Text>
-                  </View>
-                  {method.isDefault && (
-                    <View style={styles.defaultBadge}>
-                      <Text style={styles.defaultBadgeText}>Default</Text>
-                    </View>
-                  )}
-                </View>
-              </TouchableOpacity>
-            ))}
-
-            <TouchableOpacity
-              style={styles.addNewPaymentButton}
-              onPress={() => {
-                setShowPaymentModal(false);
-                navigation.navigate('Profile');
-              }}
-            >
-              <Ionicons name="add-circle-outline" size={24} color="#007AFF" />
-              <Text style={styles.addNewPaymentButtonText}>Add New Payment Method</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
-  );
 
   const renderPriceAndDeadlineSection = () => (
     <View style={styles.section}>
@@ -470,15 +145,42 @@ export default function RequestScreen() {
     </View>
   );
 
+  const renderPaymentMethodSection = () => (
+    <View style={styles.section}>
+      <View style={styles.sectionHeader}>
+        <Ionicons name="card-outline" size={24} color="#007AFF" />
+        <Text style={styles.sectionTitle}>Payment Method</Text>
+      </View>
+      <TouchableOpacity 
+        style={styles.paymentButton}
+        onPress={() => setShowPaymentModal(true)}
+      >
+        <Text style={styles.paymentButtonText}>Select Payment Method</Text>
+        <Ionicons name="chevron-forward" size={20} color="#666" />
+      </TouchableOpacity>
+    </View>
+  );
+
+  const renderPaymentMethodModal = () => (
+    <PaymentMethodsModal
+      visible={showPaymentModal}
+      onClose={() => setShowPaymentModal(false)}
+      customerId={customerProfile?.stripeCustomerId}
+      onSelectPaymentMethod={(paymentMethodId) => {
+        console.log('Selected payment method:', paymentMethodId);
+        setShowPaymentModal(false);
+      }}
+    />
+  );
+
   return (
     <View style={styles.container}>
-      <ScreenHeader 
-        title="Create Delivery Request" 
-        icon="search"
-        showBackground
-      />
-
       <ScrollView style={styles.scrollView}>
+        <ScreenHeader 
+          title="Create Delivery Request" 
+          icon="search"
+          showBackground
+        />
         <View style={styles.formContainer}>
           {/* Address Section */}
           <View style={[styles.section, styles.addressSection]}>
@@ -953,5 +655,24 @@ const styles = StyleSheet.create({
     color: '#666',
     textAlign: 'center',
     padding: 12,
+  },
+  paymentButton: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
+  },
+  paymentButtonText: {
+    fontSize: 16,
+    color: '#333',
+    fontWeight: '500',
+  },
+  notesInput: {
+    minHeight: 100,
+    textAlignVertical: 'top',
   },
 }); 

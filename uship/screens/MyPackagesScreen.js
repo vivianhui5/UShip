@@ -1,106 +1,52 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  TouchableOpacity, 
-  Alert,
-  FlatList,
-  RefreshControl,
-  Animated,
-  Platform,
-  Linking
-} from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, FlatList, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import LiveLocationTracker from '../components/LiveLocationTracker';
-
-// Import components and utilities
 import ScreenHeader from '../components/ScreenHeader';
-import { getUserOrders } from '../services/orderService';
+import OrderCard from '../components/OrderCard';
+import { getOrdersByCustomer, cancelOrder } from '../services/orderService';
+import { useAuth } from '../context/AuthContext';
 import { formatDate, formatTime } from '../utils/dateUtils';
 
 export default function MyPackagesScreen({ navigation }) {
-  const [packages, setPackages] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [activeTab, setActiveTab] = useState('active');
   const [expandedPackageId, setExpandedPackageId] = useState(null);
-  const [activeTab, setActiveTab] = useState('active'); // 'active' or 'delivered'
+  const [refreshing, setRefreshing] = useState(false);
+  const { customerProfile } = useAuth();
 
-  const loadPackages = async () => {
+  useEffect(() => {
+    loadOrders();
+  }, [customerProfile]);
+
+  const loadOrders = async () => {
     try {
-      console.log('🔄 Starting to load packages...');
-      const userDataString = await AsyncStorage.getItem('currentCustomer');
-      console.log('👤 Retrieved user data from storage:', userDataString ? 'Found' : 'Not found');
-      
-      if (!userDataString) {
-        console.log('❌ No customer data found');
+      if (!customerProfile) {
+        console.log('No customer profile available');
         setLoading(false);
         return;
       }
 
-      const currentCustomer = JSON.parse(userDataString);
-      console.log('👤 Current customer:', {
-        id: currentCustomer.id,
-        username: currentCustomer.username
-      });
-      
-      console.log('📦 Fetching orders for customer:', currentCustomer.id);
-      const orders = await getUserOrders(currentCustomer.id);
-      console.log('📦 Received orders:', orders.length);
-      
-      // Sort by status and then by creation date
-      const statusOrder = {
-        'on-the-way': 0,
-        'picked_up': 1,
-        'accepted': 2,
-        'pending': 3
-      };
-
-      const sortedOrders = orders.sort((a, b) => {
-        // First sort by status
-        const statusA = statusOrder[a.status] ?? 5;
-        const statusB = statusOrder[b.status] ?? 5;
-        
-        if (statusA !== statusB) {
-          return statusA - statusB;
-        }
-        
-        // If status is the same, sort by creation date (newest first)
-        const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
-        const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
-        return dateB - dateA;
-      });
-
-      // Separate delivered packages and sort them by delivery time
-      const deliveredOrders = orders
-        .filter(order => order.status === 'delivered')
-        .sort((a, b) => {
-          const deliveryTimeA = a.deliveredAt?.toDate ? a.deliveredAt.toDate() : new Date(a.deliveredAt || 0);
-          const deliveryTimeB = b.deliveredAt?.toDate ? b.deliveredAt.toDate() : new Date(b.deliveredAt || 0);
-          return deliveryTimeB - deliveryTimeA; // Most recent first
-        });
-
-      console.log('✅ Final sorted orders:', sortedOrders.length);
-      setPackages({
-        active: sortedOrders,
-        delivered: deliveredOrders
-      });
+      console.log('Loading orders for customer:', customerProfile.id);
+      const customerOrders = await getOrdersByCustomer(customerProfile.id);
+      setOrders(customerOrders);
     } catch (error) {
-      console.error('❌ Error loading packages:', error);
+      console.error('Error loading orders:', error);
       Alert.alert('Error', 'Failed to load your packages');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-    setRefreshing(false);
   };
 
-  useEffect(() => {
-    loadPackages();
-  }, []);
-
-  const onRefresh = () => {
+  const onRefresh = async () => {
     setRefreshing(true);
-    loadPackages();
+    try {
+      await loadOrders();
+    } catch (error) {
+      console.error('Error refreshing orders:', error);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const getStatusColor = (status) => {
@@ -309,35 +255,44 @@ export default function MyPackagesScreen({ navigation }) {
     );
   }
 
-  const currentPackages = packages[activeTab] || [];
+  // Filter orders based on active tab
+  const currentPackages = orders.filter(order => {
+    if (activeTab === 'active') {
+      return ['pending', 'accepted', 'in_transit'].includes(order.status);
+    } else {
+      return order.status === 'delivered';
+    }
+  });
   const isEmpty = currentPackages.length === 0;
 
   return (
     <View style={styles.container}>
-      <ScreenHeader 
-        title="My Packages" 
-        icon="cube"
-        showBackground
-      />
+      <View style={styles.headerAndTabsContainer}>
+        <ScreenHeader 
+          title="My Packages" 
+          icon="cube"
+          showBackground
+        />
 
-      <View style={styles.tabBarWrapper}>
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'active' && styles.activeTab]}
-            onPress={() => setActiveTab('active')}
-          >
-            <Text style={[styles.tabText, activeTab === 'active' && styles.activeTabText]}>
-              Active Packages
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'delivered' && styles.activeTab]}
-            onPress={() => setActiveTab('delivered')}
-          >
-            <Text style={[styles.tabText, activeTab === 'delivered' && styles.activeTabText]}>
-              Delivered
-            </Text>
-          </TouchableOpacity>
+        <View style={styles.tabBarWrapper}>
+          <View style={styles.tabBar}>
+            <TouchableOpacity
+              style={[styles.tab, activeTab === 'active' && styles.activeTab]}
+              onPress={() => setActiveTab('active')}
+            >
+              <Text style={[styles.tabText, activeTab === 'active' && styles.activeTabText]}>
+                Active Packages
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.tab, activeTab === 'delivered' && styles.activeTab]}
+              onPress={() => setActiveTab('delivered')}
+            >
+              <Text style={[styles.tabText, activeTab === 'delivered' && styles.activeTabText]}>
+                Delivered
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -593,5 +548,9 @@ const styles = StyleSheet.create({
   },
   activeTabText: {
     color: '#fff',
+  },
+  headerAndTabsContainer: {
+    padding: 16,
+    backgroundColor: '#f8f9fa',
   },
 }); 

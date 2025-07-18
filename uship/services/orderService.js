@@ -84,6 +84,74 @@ export const getUserOrders = async (userId) => {
 };
 
 /**
+ * Get orders for a specific customer
+ * @param {string} customerId - Customer ID
+ * @returns {Promise<Array>} Array of customer's orders
+ */
+export const getOrdersByCustomer = async (customerId) => {
+  try {
+    console.log('🔍 Getting orders for customer:', customerId);
+    const ordersRef = collection(db, 'orders');
+    // Remove orderBy to avoid composite index requirement
+    const q = query(
+      ordersRef, 
+      where('customerId', '==', customerId)
+    );
+    console.log('🔍 Executing Firestore query...');
+    const querySnapshot = await getDocs(q);
+    console.log('🔍 Query returned', querySnapshot.size, 'documents');
+    
+    const orders = [];
+    querySnapshot.forEach((doc) => {
+      const data = doc.data();
+      console.log('📦 Found order:', {
+        id: doc.id,
+        status: data.status,
+        customerId: data.customerId,
+        createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : data.createdAt
+      });
+      orders.push({
+        id: doc.id,
+        ...data,
+      });
+    });
+    
+    // Sort by createdAt in memory (most recent first)
+    orders.sort((a, b) => {
+      const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
+      const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
+      return dateB - dateA;
+    });
+    
+    console.log('✅ Returning', orders.length, 'orders for customer, sorted by creation date');
+    return orders;
+  } catch (error) {
+    console.error('Error getting customer orders:', error);
+    throw error;
+  }
+};
+
+/**
+ * Cancel an order
+ * @param {string} orderId - Order ID to cancel
+ * @returns {Promise<void>}
+ */
+export const cancelOrder = async (orderId) => {
+  try {
+    console.log('🚫 Canceling order:', orderId);
+    const orderRef = doc(db, 'orders', orderId);
+    await updateDoc(orderRef, {
+      status: 'cancelled',
+      cancelledAt: new Date(),
+    });
+    console.log('✅ Order cancelled successfully');
+  } catch (error) {
+    console.error('Error cancelling order:', error);
+    throw error;
+  }
+};
+
+/**
  * Get orders between two users (for conversation)
  * @param {string} userId1 - First user ID
  * @param {string} userId2 - Second user ID

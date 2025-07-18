@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, ActivityIndicator, StatusBar, Platform } from 'react-native';
 import { StripeProvider } from '@stripe/stripe-react-native';
 
@@ -14,49 +13,34 @@ import LoginScreen from './screens/LoginScreen';
 import ProfileCreationScreen from './screens/ProfileCreationScreen';
 import MyPackagesScreen from './screens/MyPackagesScreen';
 
+// Import AuthProvider and useAuth
+import { AuthProvider, useAuth } from './context/AuthContext';
+
 // Import messaging service to get unread count
 import { getUserConversations } from './services/messagingService';
-import { login } from './services/firebase';
 
 const Tab = createBottomTabNavigator();
 
-export default function App() {
-  const [currentCustomer, setCurrentCustomer] = useState(null);
-  const [loading, setLoading] = useState(true);
+// Main App Component that uses Auth Context
+function MainApp() {
+  const { currentUser, customerProfile } = useAuth();
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   const [showProfileCreation, setShowProfileCreation] = useState(false);
 
   useEffect(() => {
-    loadStoredCustomer();
-  }, []);
-
-  useEffect(() => {
-    if (currentCustomer) {
+    if (customerProfile) {
       loadUnreadCount();
       // Set up interval to periodically check for new messages
       const interval = setInterval(loadUnreadCount, 30000); // Check every 30 seconds
       return () => clearInterval(interval);
     }
-  }, [currentCustomer]);
-
-  const loadStoredCustomer = async () => {
-    try {
-      const storedCustomer = await AsyncStorage.getItem('currentCustomer');
-      if (storedCustomer) {
-        setCurrentCustomer(JSON.parse(storedCustomer));
-      }
-    } catch (error) {
-      console.error('Error loading stored customer:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [customerProfile]);
 
   const loadUnreadCount = async () => {
-    if (!currentCustomer) return;
+    if (!customerProfile) return;
     
     try {
-      const conversations = await getUserConversations(currentCustomer.id);
+      const conversations = await getUserConversations(customerProfile.id);
       const unreadCount = conversations.reduce((total, conv) => {
         return total + (conv.unreadCount || 0);
       }, 0);
@@ -98,41 +82,6 @@ export default function App() {
     );
   };
 
-  const handleLogin = async (customer) => {
-    console.log('App: handleLogin called with customer:', customer);
-    try {
-      console.log('App: Saving customer to AsyncStorage...');
-      await AsyncStorage.setItem('currentCustomer', JSON.stringify(customer));
-      console.log('App: Customer saved successfully');
-      setCurrentCustomer(customer);
-      setShowProfileCreation(false);
-    } catch (error) {
-      console.error('App: Error saving login:', {
-        error,
-        message: error.message,
-        stack: error.stack
-      });
-    }
-  };
-
-  const handleLogout = async () => {
-    try {
-      await AsyncStorage.removeItem('currentCustomer');
-      setCurrentCustomer(null);
-    } catch (error) {
-      console.error('Error logging out:', error);
-    }
-  };
-
-  const updateCustomer = async (updatedCustomer) => {
-    try {
-      await AsyncStorage.setItem('currentCustomer', JSON.stringify(updatedCustomer));
-      setCurrentCustomer(updatedCustomer);
-    } catch (error) {
-      console.error('Error updating customer:', error);
-    }
-  };
-
   const styles = {
     iconContainer: {
       width: 45,
@@ -152,50 +101,36 @@ export default function App() {
     },
   };
 
-  if (loading) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color="#007AFF" />
-      </View>
-    );
-  }
-
-  if (!currentCustomer) {
-    console.log('App: Rendering auth screens, showProfileCreation:', showProfileCreation);
-    console.log('App: onLogin function:', handleLogin);
+  // Show auth screens if no user or no customer profile
+  if (!currentUser || !customerProfile) {
     return (
       <StripeProvider
         publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
-        urlScheme="uship" // required for 3D Secure and returning to your app
+        urlScheme="uship"
       >
         <NavigationContainer>
-          {showProfileCreation ? (
-            <ProfileCreationScreen 
-              onLogin={(customer) => {
-                console.log('App: ProfileCreationScreen onLogin callback called with:', customer);
-                handleLogin(customer);
-              }} 
-            />
+          {currentUser && !customerProfile ? (
+            // User is authenticated but no customer profile - show profile creation
+            <ProfileCreationScreen />
+          ) : showProfileCreation ? (
+            // User wants to sign up - show profile creation
+            <ProfileCreationScreen onBackToLogin={() => setShowProfileCreation(false)} />
           ) : (
-            <LoginScreen 
-              onLogin={handleLogin} 
-              onSignUp={() => {
-                console.log('App: Switching to profile creation screen');
-                setShowProfileCreation(true);
-              }} 
-            />
+            // No user - show login/signup
+            <LoginScreen onSignUp={() => setShowProfileCreation(true)} />
           )}
         </NavigationContainer>
       </StripeProvider>
     );
   }
 
+  // User is authenticated and has customer profile - show main app
   return (
     <>
       <StatusBar barStyle="dark-content" backgroundColor="#fff" />
       <StripeProvider
         publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
-        urlScheme="uship" // required for 3D Secure and returning to your app
+        urlScheme="uship"
       >
         <NavigationContainer>
           <Tab.Navigator
@@ -210,17 +145,13 @@ export default function App() {
                       <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#007AFF'} />
                     </View>
                   );
-                } else if (route.name === 'My Deliveries') {
+                } else if (route.name === 'Messages') {
+                  return <MessagesTabIcon focused={focused} color={color} size={size} />;
+                } else if (route.name === 'My Packages') {
                   iconName = focused ? 'cube' : 'cube-outline';
                   return (
                     <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
                       <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#007AFF'} />
-                    </View>
-                  );
-                } else if (route.name === 'Messages') {
-                  return (
-                    <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
-                      <MessagesTabIcon focused={focused} color={focused ? '#fff' : '#007AFF'} size={22} />
                     </View>
                   );
                 } else if (route.name === 'Profile') {
@@ -233,35 +164,51 @@ export default function App() {
                 }
               },
               tabBarActiveTintColor: '#007AFF',
-              tabBarInactiveTintColor: '#007AFF',
-              headerShown: false,
+              tabBarInactiveTintColor: '#8E8E93',
               tabBarStyle: {
                 backgroundColor: '#fff',
-                height: Platform.OS === 'ios' ? 90 : 75,
-                paddingTop: 12,
-                paddingBottom: Platform.OS === 'ios' ? 30 : 12,
                 borderTopWidth: 1,
-                borderTopColor: '#f0f0f0',
+                borderTopColor: '#E5E5EA',
+                paddingBottom: Platform.OS === 'ios' ? 20 : 5,
+                paddingTop: 5,
+                height: Platform.OS === 'ios' ? 90 : 70,
               },
-              tabBarShowLabel: false,
-              tabBarItemStyle: {
-                paddingVertical: 8,
+              tabBarLabelStyle: {
+                fontSize: 11,
+                fontWeight: '600',
+                marginTop: -5,
               },
+              headerStyle: {
+                backgroundColor: '#fff',
+                borderBottomWidth: 1,
+                borderBottomColor: '#E5E5EA',
+              },
+              headerTitleStyle: styles.headerTitle,
+              headerTintColor: '#007AFF',
             })}
           >
             <Tab.Screen name="Find Deliveries" component={RequestScreen} />
-            <Tab.Screen name="My Deliveries" component={MyPackagesScreen} />
             <Tab.Screen 
               name="Messages" 
-              children={({ route, navigation }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} route={route} navigation={navigation} />} 
+              children={({ navigation }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} navigation={navigation} />}
             />
+            <Tab.Screen name="My Packages" component={MyPackagesScreen} />
             <Tab.Screen 
               name="Profile" 
-              children={({ navigation }) => <ProfileScreen currentCustomer={currentCustomer} onLogout={handleLogout} updateCustomer={updateCustomer} navigation={navigation} />} 
+              children={({ navigation }) => <ProfileScreen navigation={navigation} />}
             />
           </Tab.Navigator>
         </NavigationContainer>
       </StripeProvider>
     </>
+  );
+}
+
+// Root App Component with AuthProvider
+export default function App() {
+  return (
+    <AuthProvider>
+      <MainApp />
+    </AuthProvider>
   );
 }

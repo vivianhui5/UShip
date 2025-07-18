@@ -1,3 +1,4 @@
+// For data operations
 import { 
   collection, 
   addDoc, 
@@ -13,7 +14,18 @@ import {
   setDoc
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { db, storage } from '../config/firebase';
+
+// For AuthContext and auth service
+import { 
+  signInWithEmailAndPassword, 
+  createUserWithEmailAndPassword, 
+  signOut, 
+  onAuthStateChanged,
+  getAuth
+} from 'firebase/auth';
+
+// Import the auth instance
+import { auth, db } from '../config/firebase';
 
 // Package operations
 export const createPackage = async (packageData) => {
@@ -32,16 +44,25 @@ export const createPackage = async (packageData) => {
 
 export const getUserPackages = async (userId) => {
   try {
+    // Remove orderBy to avoid composite index requirement
     const q = query(
       collection(db, 'packages'), 
-      where('userId', '==', userId),
-      orderBy('createdAt', 'desc')
+      where('userId', '==', userId)
     );
     const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({
+    const packages = querySnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
     }));
+    
+    // Sort by createdAt in memory (most recent first)
+    packages.sort((a, b) => {
+      const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
+      const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
+      return dateB - dateA;
+    });
+    
+    return packages;
   } catch (error) {
     console.error('Error fetching packages:', error);
     throw error;
@@ -78,16 +99,25 @@ export const createDelivery = async (deliveryData) => {
 
 export const getUserDeliveries = async (userId) => {
   try {
+    // Remove orderBy to avoid composite index requirement
     const q = query(
       collection(db, 'deliveries'), 
-      where('driverId', '==', userId),
-      orderBy('createdAt', 'desc')
+      where('driverId', '==', userId)
     );
     const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({
+    const deliveries = querySnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
     }));
+    
+    // Sort by createdAt in memory (most recent first)
+    deliveries.sort((a, b) => {
+      const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
+      const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
+      return dateB - dateA;
+    });
+    
+    return deliveries;
   } catch (error) {
     console.error('Error fetching deliveries:', error);
     throw error;
@@ -130,16 +160,25 @@ export const sendMessage = async (messageData) => {
 
 export const getUserMessages = async (userId) => {
   try {
+    // Remove orderBy to avoid composite index requirement
     const q = query(
       collection(db, 'messages'), 
-      where('participants', 'array-contains', userId),
-      orderBy('timestamp', 'desc')
+      where('participants', 'array-contains', userId)
     );
     const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({
+    const messages = querySnapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data()
     }));
+    
+    // Sort by timestamp in memory (most recent first)
+    messages.sort((a, b) => {
+      const dateA = a.timestamp?.toDate ? a.timestamp.toDate() : new Date(a.timestamp || 0);
+      const dateB = b.timestamp?.toDate ? b.timestamp.toDate() : new Date(b.timestamp || 0);
+      return dateB - dateA;
+    });
+    
+    return messages;
   } catch (error) {
     console.error('Error fetching messages:', error);
     throw error;
@@ -148,10 +187,10 @@ export const getUserMessages = async (userId) => {
 
 // Real-time message listener
 export const subscribeToMessages = (userId, callback) => {
+  // Remove orderBy to avoid composite index requirement
   const q = query(
     collection(db, 'messages'),
-    where('participants', 'array-contains', userId),
-    orderBy('timestamp', 'desc')
+    where('participants', 'array-contains', userId)
   );
   
   return onSnapshot(q, (querySnapshot) => {
@@ -159,6 +198,14 @@ export const subscribeToMessages = (userId, callback) => {
       id: doc.id,
       ...doc.data()
     }));
+    
+    // Sort by timestamp in memory (most recent first)
+    messages.sort((a, b) => {
+      const dateA = a.timestamp?.toDate ? a.timestamp.toDate() : new Date(a.timestamp || 0);
+      const dateB = b.timestamp?.toDate ? b.timestamp.toDate() : new Date(b.timestamp || 0);
+      return dateB - dateA;
+    });
+    
     callback(messages);
   });
 };
@@ -166,33 +213,40 @@ export const subscribeToMessages = (userId, callback) => {
 // Customer profile operations
 export const createCustomerProfile = async (customerData) => {
   try {
-    const { db } = await import('../config/firebase');
-    const { collection, query, where, getDocs, addDoc } = await import('firebase/firestore');
+    // Create Firebase Auth user first
+    const userCredential = await createUserWithEmailAndPassword(auth, customerData.email, customerData.password);
+    const firebaseUser = userCredential.user;
 
-    // Check if customer already exists
-    const customersRef = collection(db, 'customers');
-    const q = query(customersRef, where('email', '==', customerData.email));
-    const querySnapshot = await getDocs(q);
-
-    if (!querySnapshot.empty) {
-      throw new Error('Customer already exists. Please login instead.');
-    }
-
-    // Create new customer
+    // Create customer profile in Firestore (without password - handled by Firebase Auth)
     const newCustomer = {
-      ...customerData,
+      username: customerData.username,
+      email: customerData.email,
+      phoneNumber: customerData.phoneNumber,
+      firebaseUid: firebaseUser.uid, // Link to Firebase Auth
       createdAt: new Date(),
       updatedAt: new Date()
     };
 
-    const docRef = await addDoc(customersRef, newCustomer);
+    // Use the Firebase Auth UID as the document ID to maintain consistency
+    const customerRef = doc(db, 'customers', firebaseUser.uid);
+    await setDoc(customerRef, newCustomer);
+
     return {
-      id: docRef.id,
+      id: firebaseUser.uid,
       ...newCustomer
     };
   } catch (error) {
     console.error('Error creating customer profile:', error);
-    throw error;
+    // Re-throw with user-friendly message
+    if (error.code === 'auth/email-already-in-use') {
+      throw new Error('An account with this email already exists. Please login instead.');
+    } else if (error.code === 'auth/weak-password') {
+      throw new Error('Password is too weak. Please choose a stronger password.');
+    } else if (error.code === 'auth/invalid-email') {
+      throw new Error('Please enter a valid email address.');
+    } else {
+      throw error;
+    }
   }
 };
 
@@ -208,6 +262,21 @@ export const getCustomerProfile = async (customerId) => {
     }
   } catch (error) {
     console.error('Error fetching customer profile:', error);
+    throw error;
+  }
+};
+
+export const updateCustomerProfile = async (customerId, updateData) => {
+  try {
+    console.log('Updating customer profile:', customerId, updateData);
+    const customerRef = doc(db, 'customers', customerId);
+    await updateDoc(customerRef, {
+      ...updateData,
+      updatedAt: new Date()
+    });
+    console.log('Customer profile updated successfully');
+  } catch (error) {
+    console.error('Error updating customer profile:', error);
     throw error;
   }
 };
@@ -229,32 +298,56 @@ export const uploadImage = async (uri, path) => {
   }
 };
 
-export const login = async (email, password) => {
+// Simple login function that just handles Firebase Auth
+export const loginWithFirebase = async (email, password) => {
   try {
-    const { db } = await import('../config/firebase');
-    const { collection, query, where, getDocs } = await import('firebase/firestore');
-
-    const customersRef = collection(db, 'customers');
-    const q = query(customersRef, where('email', '==', email));
-    const querySnapshot = await getDocs(q);
-
-    if (querySnapshot.empty) {
-      throw new Error('Customer not found');
-    }
-
-    const customerDoc = querySnapshot.docs[0];
-    const customerData = customerDoc.data();
-
-    if (customerData.password !== password) {
-      throw new Error('Invalid password');
-    }
-
-    return {
-      id: customerDoc.id,
-      ...customerData
-    };
+    const userCredential = await signInWithEmailAndPassword(auth, email, password);
+    return userCredential.user;
   } catch (error) {
     console.error('Error logging in:', error);
+    // Re-throw with user-friendly message
+    if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+      throw new Error('Invalid email or password. Please try again.');
+    } else if (error.code === 'auth/invalid-email') {
+      throw new Error('Please enter a valid email address.');
+    } else if (error.code === 'auth/too-many-requests') {
+      throw new Error('Too many failed attempts. Please try again later.');
+    } else {
+      throw error;
+    }
+  }
+};
+
+// Legacy functions for backward compatibility (can be removed later)
+export const login = loginWithFirebase;
+
+export const logout = async () => {
+  try {
+    await signOut(auth);
+  } catch (error) {
+    console.error('Error logging out:', error);
     throw error;
   }
+};
+
+export const getCurrentUser = () => {
+  return auth?.currentUser || null;
+};
+
+export const getCurrentCustomerProfile = async () => {
+  try {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      return null;
+    }
+
+    return await getCustomerProfile(currentUser.uid);
+  } catch (error) {
+    console.error('Error getting current customer profile:', error);
+    throw error;
+  }
+};
+
+export const onFirebaseAuthStateChanged = (callback) => {
+  return onAuthStateChanged(auth, callback);
 }; 

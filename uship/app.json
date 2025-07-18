@@ -18,8 +18,11 @@
         "NSLocationWhenInUseUsageDescription": "UShip needs location access to provide live delivery tracking to customers.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "UShip needs location access to provide live delivery tracking to customers even when the app is in the background.",
         "NSLocationAlwaysUsageDescription": "UShip needs location access to provide live delivery tracking to customers even when the app is in the background.",
-        "UIBackgroundModes": ["location"]
-      }
+        "UIBackgroundModes": [
+          "location"
+        ]
+      },
+      "bundleIdentifier": "com.vivianhui.uship"
     },
     "android": {
       "adaptiveIcon": {
@@ -30,13 +33,18 @@
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION"
+        "ACCESS_BACKGROUND_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
       ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "expo-dev-client",
       [
         "expo-location",
         {
@@ -47,6 +55,11 @@
           "isAndroidBackgroundLocationEnabled": true
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "5956b489-c39f-496d-b167-4f1b76b8e71c"
+      }
+    }
   }
 }

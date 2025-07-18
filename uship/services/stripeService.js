@@ -264,6 +264,72 @@ export const createPaymentMethod = async (cardDetails) => {
   }
 };
 
+/**
+ * Add a payment method to a customer (create and attach)
+ * @param {string} customerId - Stripe customer ID
+ * @param {Object} cardForm - Card form data from Stripe CardField
+ * @returns {Promise<string>} Payment method ID
+ */
+export const addPaymentMethod = async (customerId, cardForm) => {
+  try {
+    console.log('Adding payment method for customer:', customerId);
+    console.log('Card form complete:', cardForm.complete);
+
+    if (!cardForm.complete) {
+      throw new Error('Card information is incomplete');
+    }
+
+    // In a real Stripe integration, you would use createPaymentMethod from @stripe/stripe-react-native
+    // on the client side for security. For this demo, we'll use Stripe's test tokens.
+    // This is safer than sending raw card data to the API.
+    
+    const params = new URLSearchParams();
+    params.append('type', 'card');
+    
+    // Using Stripe test tokens instead of raw card data for safety
+    // These tokens are provided by Stripe for testing purposes
+    const testTokens = [
+      'tok_visa',           // Visa test token
+      'tok_visa_debit',     // Visa debit test token  
+      'tok_mastercard',     // Mastercard test token
+      'tok_mastercard_debit', // Mastercard debit test token
+      'tok_amex',           // American Express test token
+      'tok_discover'        // Discover test token
+    ];
+    
+    const randomToken = testTokens[Math.floor(Math.random() * testTokens.length)];
+    console.log('Using Stripe test token:', randomToken);
+    
+    // Use the test token as the card source (correct format)
+    params.append('card[token]', randomToken);
+
+    const response = await fetch(`${API_URL}/payment_methods`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString()
+    });
+
+    const paymentMethodData = await response.json();
+    console.log('Payment Method Created:', paymentMethodData);
+
+    if (!response.ok) {
+      throw new Error(paymentMethodData.error?.message || 'Failed to create payment method');
+    }
+
+    // Attach the payment method to the customer
+    const attachedPaymentMethod = await savePaymentMethod(customerId, paymentMethodData.id);
+    console.log('Payment method attached successfully');
+
+    return paymentMethodData.id;
+  } catch (error) {
+    console.error('Error adding payment method:', error);
+    throw error;
+  }
+};
+
 export const getCustomerPaymentMethods = async (customerId) => {
   try {
     console.log('Getting payment methods for customer:', customerId);

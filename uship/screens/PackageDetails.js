@@ -63,13 +63,12 @@ export default function PackageDetails({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader
-        title="Package Details"
-        subtitle="View your package information"
-        showBackButton
-      />
-
       <ScrollView style={styles.content}>
+        <ScreenHeader
+          title="Package Details"
+          subtitle="View your package information"
+          showBackButton
+        />
         {/* Status Card */}
         <View style={styles.statusCard}>
           <View style={styles.statusHeader}>

@@ -1,498 +1,180 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  FlatList, 
-  TouchableOpacity, 
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
   TextInput,
+  TouchableOpacity,
   Alert,
-  RefreshControl,
-  Modal,
   KeyboardAvoidingView,
   Platform,
-  ScrollView
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
-
-// Import new utilities and components
-import { formatTime, formatDate, isFutureDate } from '../utils/dateUtils';
 import MessageItem from '../components/MessageItem';
-import { 
-  getUserConversations, 
-  getConversationMessages,
-  sendCompleteMessage,
-  updateMessageStatus,
-  markConversationAsRead
-} from '../services/messagingService';
-import { 
-  getOrdersBetweenUsers, 
-  updateOrdersPickupTime,
-  updateOrder,
-  resetOrderToUnfulfilled 
-} from '../services/orderService';
+import { sendMessage, getMessages, markMessagesAsRead } from '../services/messagingService';
+import { useAuth } from '../context/AuthContext';
 
-export default function MessagingScreen({ onUnreadCountChange, route, navigation }) {
-  const [conversations, setConversations] = useState([]);
-  const [currentUser, setCurrentUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [selectedConversation, setSelectedConversation] = useState(null);
-  const [showChatModal, setShowChatModal] = useState(false);
+export default function MessagingScreen({ navigation, route, onUnreadCountChange }) {
+  // Handle the case where route might not have params (when called from tab navigator)
+  const orderId = route?.params?.orderId;
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
-  const [messagesLoading, setMessagesLoading] = useState(false);
-  const [totalUnreadCount, setTotalUnreadCount] = useState(0);
-  
-  // Negotiation response states
-  const [selectedNegotiation, setSelectedNegotiation] = useState(null);
-  const [responseType, setResponseType] = useState('accept');
+  const [loading, setLoading] = useState(true);
+  const flatListRef = useRef(null);
+  const { customerProfile } = useAuth();
 
   useEffect(() => {
-    loadCurrentUser();
-  }, []);
+    loadMessages();
+    const interval = setInterval(loadMessages, 3000); // Poll every 3 seconds
+    return () => clearInterval(interval);
+  }, [customerProfile]);
 
-  useEffect(() => {
-    if (currentUser) {
-      loadConversations();
-    }
-  }, [currentUser]);
-
-  // Handle navigation to specific conversation
-  useEffect(() => {
-    if (route?.params?.conversationId && conversations.length > 0 && !showChatModal) {
-      const targetConversation = conversations.find(conv => conv.id === route.params.conversationId);
-      if (targetConversation) {
-        openChat(targetConversation);
-        // Clear the navigation params after opening to prevent auto-opening on future Messages tab access
-        if (navigation && navigation.setParams) {
-          navigation.setParams({ conversationId: undefined, fromProfile: undefined });
-        }
-      }
-    }
-  }, [route?.params?.conversationId, conversations, showChatModal]);
-
-  const loadCurrentUser = async () => {
+  const loadMessages = async () => {
     try {
-      console.log('Loading current user...');
-      const userDataString = await AsyncStorage.getItem('currentCustomer');
-      if (userDataString) {
-        const user = JSON.parse(userDataString);
-        console.log('Current user loaded from AsyncStorage:', user.id);
-        setCurrentUser(user);
-      } else {
-        console.log('No current user found in AsyncStorage');
-        Alert.alert('Error', 'Please log in again');
-        // You might want to navigate to login screen here
+      if (!customerProfile) {
+        console.log('No customer profile available');
+        return;
       }
-    } catch (error) {
-      console.error('Error loading user:', error);
-      Alert.alert('Error', 'Failed to load user data');
-    }
-  };
 
-  const loadConversations = async () => {
-    console.log('Starting to load conversations...');
-    if (!currentUser) {
-      console.log('No current user, skipping conversation load');
-      return;
-    }
-    
-    try {
-      console.log('Fetching conversations for user:', currentUser.id);
-      const conversations = await getUserConversations(currentUser.id);
-      console.log('Fetched conversations:', conversations.length);
-      
-      // Calculate total unread count
-      const unreadCount = conversations.reduce((total, conv) => {
-        return total + (conv.unreadCount || 0);
-      }, 0);
-      console.log('Total unread count:', unreadCount);
-      
-      setConversations(conversations);
-      setTotalUnreadCount(unreadCount);
-      
-      // Notify parent component about unread count change
-      if (onUnreadCountChange) {
-        onUnreadCountChange(unreadCount);
+      // If no orderId, we're in the tab view - should show conversation list
+      if (!orderId) {
+        console.log('No orderId provided - showing conversation list placeholder');
+        setMessages([]);
+        setLoading(false);
+        return;
       }
+
+      console.log('Current user loaded from AuthContext:', customerProfile.id);
+      const fetchedMessages = await getMessages(orderId);
+      setMessages(fetchedMessages);
       
-    } catch (error) {
-      console.error('Error loading conversations:', error);
-      Alert.alert('Error', 'Failed to load conversations. Please try again.');
-    }
-    setLoading(false);
-    setRefreshing(false);
-  };
-
-  const openChat = async (conversation) => {
-    setSelectedConversation(conversation);
-    setShowChatModal(true);
-    setMessagesLoading(true);
-    
-    // Mark conversation as read if there are unread messages
-    if (conversation.unreadCount > 0) {
-      try {
-        // Update the conversation's unread count to 0
-        await markConversationAsRead(conversation.id, currentUser.id);
-        
-        // Update local state to reflect read status
-        setConversations(prev => 
-          prev.map(conv => 
-            conv.id === conversation.id 
-              ? { ...conv, unreadCount: 0 }
-              : conv
-          )
-        );
-        
-        // Update total unread count
-        setTotalUnreadCount(prev => Math.max(0, prev - conversation.unreadCount));
-        
-        // Notify parent component about unread count change
-        if (onUnreadCountChange) {
-          onUnreadCountChange(Math.max(0, totalUnreadCount - conversation.unreadCount));
-        }
-        
-      } catch (error) {
-        console.error('Error marking messages as read:', error);
-      }
-    }
-    
-    await loadMessages(conversation.id);
-  };
-
-  const loadMessages = async (conversationId) => {
-    console.log('Loading messages for conversation:', conversationId);
-    setMessagesLoading(true);
-    try {
-      const messages = await getConversationMessages(conversationId);
-      console.log('Loaded messages:', messages.length);
-      setMessages(messages);
+      // Mark messages as read
+      await markMessagesAsRead(orderId, customerProfile.id);
     } catch (error) {
       console.error('Error loading messages:', error);
-      Alert.alert('Error', 'Failed to load messages. Please try again.');
+    } finally {
+      setLoading(false);
     }
-    setMessagesLoading(false);
   };
 
-  const sendMessage = async () => {
-    if (!newMessage.trim() || !selectedConversation) return;
+  const sendMessageToOrder = async () => {
+    if (!newMessage.trim() || !orderId) return;
 
-    console.log('Sending message in conversation:', selectedConversation.id);
     try {
       const messageData = {
-        conversationId: selectedConversation.id,
-        senderId: currentUser.id,
-        senderName: currentUser.username,
+        orderId: orderId,
+        senderId: customerProfile.id,
+        senderName: customerProfile.username,
         message: newMessage.trim(),
       };
 
-      console.log('Sending message data:', messageData);
-      await sendCompleteMessage(messageData, selectedConversation.id);
-      console.log('Message sent successfully');
-
+      await sendMessage(messageData);
       setNewMessage('');
-      // Reload messages and conversations
-      await loadMessages(selectedConversation.id);
-      loadConversations();
-
+      loadMessages(); // Reload messages after sending
     } catch (error) {
       console.error('Error sending message:', error);
       Alert.alert('Error', 'Failed to send message');
     }
   };
 
-  const loadOrdersForConversation = async (conversation) => {
-    setLoadingOrders(true);
-    try {
-      const otherParticipant = getOtherParticipant(conversation);
-      const orders = await getOrdersBetweenUsers(currentUser.id, otherParticipant.id);
-      setOrdersForConversation(orders);
-    } catch (error) {
-      console.error('Error loading orders for conversation:', error);
-      Alert.alert('Error', 'Failed to load orders');
-    }
-    setLoadingOrders(false);
-  };
-
-  const getOtherParticipant = (conversation) => {
-    return conversation.participant1Id === currentUser.id 
-      ? {
-          id: conversation.participant2Id,
-          name: conversation.participant2Name,
-          email: conversation.participant2Email
-        }
-      : {
-          id: conversation.participant1Id,
-          name: conversation.participant1Name,
-          email: conversation.participant1Email
-        };
-  };
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadConversations();
-  };
-
-  const renderConversationItem = ({ item: conversation }) => {
-    const otherParticipant = getOtherParticipant(conversation);
-    const isLastMessageMine = conversation.lastMessageBy === currentUser.id;
-    const hasUnread = conversation.unreadCount > 0;
-    
-    return (
-      <TouchableOpacity
-        style={[
-          styles.conversationCard,
-          hasUnread && styles.unreadConversationCard
-        ]}
-        onPress={() => openChat(conversation)}
-      >
-        <View style={styles.avatarContainer}>
-          <View style={[styles.avatar, hasUnread && styles.unreadAvatar]}>
-            <Text style={styles.avatarText}>
-              {otherParticipant.name ? otherParticipant.name.charAt(0).toUpperCase() : '?'}
-            </Text>
-          </View>
-          {hasUnread && (
-            <View style={styles.unreadDot}>
-              <Text style={styles.unreadCount}>
-                {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
-              </Text>
-            </View>
-          )}
-        </View>
-        
-        <View style={styles.conversationContent}>
-          <View style={styles.conversationHeader}>
-            <Text style={[
-              styles.participantName,
-              hasUnread && styles.unreadParticipantName
-            ]}>
-              {otherParticipant.name}
-            </Text>
-            <Text style={styles.timeText}>{formatDate(conversation.lastMessageAt)}</Text>
-          </View>
-          
-          <Text style={[
-            styles.lastMessage,
-            hasUnread && styles.unreadLastMessage
-          ]} numberOfLines={1}>
-            {conversation.lastMessage ? 
-              `${isLastMessageMine ? 'You: ' : ''}${conversation.lastMessage}` : 
-              'No messages yet'
-            }
-          </Text>
-          
-          {conversation.orderId && (
-            <Text style={styles.orderInfo}>Order #{conversation.orderId.slice(-6)}</Text>
-          )}
-        </View>
-        
-        <Ionicons name="chevron-forward" size={20} color="#ccc" />
-      </TouchableOpacity>
-    );
-  };
-
   const renderMessageItem = ({ item: message }) => {
-    const isMyMessage = message.senderId === currentUser.id;
+    const isMyMessage = message.senderId === customerProfile.id;
     
     return (
       <MessageItem
         message={message}
         isMyMessage={isMyMessage}
-        currentUser={currentUser}
-        onAcceptNegotiation={handleAcceptNegotiation}
-        onRejectNegotiation={handleRejectNegotiation}
+        currentUser={customerProfile}
       />
     );
-  };
-
-  const handleAcceptNegotiation = (message) => {
-    submitNegotiationResponse(message, 'accept');
-  };
-
-  const handleRejectNegotiation = (message) => {
-    submitNegotiationResponse(message, 'reject');
-  };
-
-  const submitNegotiationResponse = async (message, type) => {
-    if (!message) return;
-
-    try {
-      let responseMessage = '';
-
-      if (type === 'accept') {
-        // Accept the negotiation - update order
-        responseMessage = `✅ I accept your offer for Order #${message.negotiationData.orderId.slice(-6)}!`;
-        
-        // Update the order with the negotiated terms
-        await updateOrder(message.negotiationData.orderId, {
-          pickupAddress: message.negotiationData.pickupAddress,
-          destinationAddress: message.negotiationData.destinationAddress,
-          bidPrice: message.negotiationData.proposedPrice,
-          accepted: 'yes',
-          // Store driver info directly in order like direct acceptance
-          driverId: message.negotiationData.driverInfo.driverId,
-          driverName: message.negotiationData.driverInfo.driverName,
-          driverEmail: message.negotiationData.driverInfo.driverEmail,
-          driverPhone: message.negotiationData.driverInfo.driverPhone,
-          acceptedAt: new Date(),
-          status: 'accepted'
-        });
-
-      } else if (type === 'reject') {
-        // Reject the negotiation - make order unfulfilled and available again
-        responseMessage = `❌ I reject your offer for Order #${message.negotiationData.orderId.slice(-6)}. The order is now available for other drivers.`;
-        
-        // Reset the order to unfulfilled state
-        await resetOrderToUnfulfilled(message.negotiationData.orderId);
-      }
-
-      // Send response message
-      const messageData = {
-        conversationId: selectedConversation.id,
-        senderId: currentUser.id,
-        senderName: currentUser.username,
-        message: responseMessage,
-        messageType: 'negotiation_response',
-        negotiationData: {
-          orderId: message.negotiationData.orderId,
-          originalNegotiation: message.negotiationData,
-          response: type,
-          status: type
-        }
-      };
-
-      await sendCompleteMessage(messageData, selectedConversation.id);
-
-      // Update the original negotiation message status
-      await updateMessageStatus(message.id, type);
-
-      Alert.alert('Success', 'Your response has been sent!');
-      
-      // Reload messages and conversations
-      await loadMessages(selectedConversation.id);
-      loadConversations();
-
-    } catch (error) {
-      console.error('Error submitting negotiation response:', error);
-      Alert.alert('Error', 'Failed to send response');
-    }
   };
 
   if (loading) {
     console.log('Rendering loading state...');
     return (
       <View style={styles.loadingContainer}>
-        <Text style={styles.loadingText}>Loading conversations...</Text>
-        <Text style={[styles.loadingText, { marginTop: 10, fontSize: 14 }]}>
-          {currentUser ? `User ID: ${currentUser.id}` : 'No user loaded'}
-        </Text>
+        <Text style={styles.loadingText}>Loading messages...</Text>
+      </View>
+    );
+  }
+
+  // If no orderId, show conversation list placeholder
+  if (!orderId) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.contentContainer}>
+          <ScreenHeader 
+            title="Messages" 
+            icon="chatbubbles"
+            showBackground
+          />
+          <View style={styles.emptyContainer}>
+            <Ionicons name="chatbubbles-outline" size={64} color="#ccc" />
+            <Text style={styles.emptyText}>No active conversations</Text>
+            <Text style={styles.emptySubtext}>Start a delivery request to begin messaging with drivers</Text>
+          </View>
+        </View>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <ScreenHeader 
-        title="Messages" 
-        icon="chatbubbles"
-        showBackground
-      />
-      
       <View style={styles.contentContainer}>
-        {conversations.length === 0 ? (
+        <ScreenHeader 
+          title="Messages" 
+          icon="chatbubbles"
+          showBackground
+        />
+        {messages.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="chatbubbles-outline" size={64} color="#ccc" />
-            <Text style={styles.emptyText}>No conversations yet</Text>
-            <Text style={styles.emptySubtext}>Messages will appear here when you accept or create orders</Text>
+            <Text style={styles.emptyText}>No messages yet</Text>
+            <Text style={styles.emptySubtext}>Start the conversation!</Text>
           </View>
         ) : (
           <FlatList
-            data={conversations}
+            data={messages}
             keyExtractor={(item) => item.id}
-            renderItem={renderConversationItem}
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-            }
-            contentContainerStyle={styles.listContainer}
+            renderItem={renderMessageItem}
+            style={styles.messagesList}
+            contentContainerStyle={styles.messagesContent}
             showsVerticalScrollIndicator={false}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            ListEmptyComponent={() => (
+              <View style={styles.emptyMessagesContainer}>
+                <Text style={styles.emptyMessagesText}>No messages yet</Text>
+                <Text style={styles.emptyMessagesSubtext}>Start the conversation!</Text>
+              </View>
+            )}
           />
         )}
       </View>
 
-      {/* Chat Modal */}
-      <Modal
-        visible={showChatModal}
-        animationType="slide"
-        onRequestClose={() => setShowChatModal(false)}
-        presentationStyle="pageSheet"
-      >
-        <KeyboardAvoidingView 
-          style={styles.chatContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-        >
-          {/* Chat Header */}
-          <View style={styles.modalHeader}>
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={() => setShowChatModal(false)}
-            >
-              <Ionicons name="close" size={24} color="#666" />
-            </TouchableOpacity>
-            <Text style={styles.modalTitle}>
-              {selectedConversation ? getOtherParticipant(selectedConversation).name : 'Chat'}
-            </Text>
-          </View>
-
-          {/* Messages List */}
-          {messagesLoading ? (
-            <View style={styles.loadingContainer}>
-              <Text style={styles.loadingText}>Loading messages...</Text>
-            </View>
-          ) : (
-            <FlatList
-              data={messages}
-              keyExtractor={(item) => item.id}
-              renderItem={renderMessageItem}
-              style={styles.messagesList}
-              contentContainerStyle={styles.messagesContent}
-              showsVerticalScrollIndicator={false}
-              keyboardDismissMode="on-drag"
-              keyboardShouldPersistTaps="handled"
-              ListEmptyComponent={() => (
-                <View style={styles.emptyMessagesContainer}>
-                  <Text style={styles.emptyMessagesText}>No messages yet</Text>
-                  <Text style={styles.emptyMessagesSubtext}>Start the conversation!</Text>
-                </View>
-              )}
-            />
-          )}
-
-          {/* Message Input */}
-          <View style={[styles.inputContainer, Platform.OS === 'ios' && styles.iosInputContainer]}>
-            <TextInput
-              style={[styles.messageInput, Platform.OS === 'ios' && styles.iosMessageInput]}
-              placeholder="Type a message..."
-              value={newMessage}
-              onChangeText={setNewMessage}
-              multiline={true}
-              maxLength={500}
-              textAlignVertical="center"
-            />
-            <TouchableOpacity
-              style={[styles.sendButton, !newMessage.trim() && styles.sendButtonDisabled]}
-              onPress={sendMessage}
-              disabled={!newMessage.trim()}
-            >
-              <Ionicons name="send" size={20} color={newMessage.trim() ? "#007AFF" : "#ccc"} />
-            </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      {/* Message Input - only show if we have an orderId */}
+      {orderId && (
+        <View style={[styles.inputContainer, Platform.OS === 'ios' && styles.iosInputContainer]}>
+          <TextInput
+            style={[styles.messageInput, Platform.OS === 'ios' && styles.iosMessageInput]}
+            placeholder="Type a message..."
+            value={newMessage}
+            onChangeText={setNewMessage}
+            multiline={true}
+            maxLength={500}
+            textAlignVertical="center"
+          />
+          <TouchableOpacity
+            style={[styles.sendButton, !newMessage.trim() && styles.sendButtonDisabled]}
+            onPress={sendMessageToOrder}
+            disabled={!newMessage.trim()}
+          >
+            <Ionicons name="send" size={20} color={newMessage.trim() ? "#007AFF" : "#ccc"} />
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 }

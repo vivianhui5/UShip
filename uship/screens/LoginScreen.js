@@ -9,9 +9,10 @@ import {
   KeyboardAvoidingView,
   Platform
 } from 'react-native';
-import { login } from '../services/firebase';
+import { useAuth } from '../context/AuthContext';
 
-export default function LoginScreen({ onLogin, onSignUp }) {
+export default function LoginScreen({ onSignUp }) {
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -24,10 +25,23 @@ export default function LoginScreen({ onLogin, onSignUp }) {
 
     setLoading(true);
     try {
-      const customer = await login(email, password);
-      onLogin(customer);
+      await login(email, password);
+      // AuthContext will handle the navigation automatically
     } catch (error) {
-      Alert.alert('Error', error.message);
+      console.error('Login error:', error);
+      let errorMessage = 'Login failed. Please try again.';
+      
+      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+        errorMessage = 'Invalid email or password. Please try again.';
+      } else if (error.code === 'auth/invalid-email') {
+        errorMessage = 'Please enter a valid email address.';
+      } else if (error.code === 'auth/too-many-requests') {
+        errorMessage = 'Too many failed attempts. Please try again later.';
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      Alert.alert('Error', errorMessage);
     }
     setLoading(false);
   };

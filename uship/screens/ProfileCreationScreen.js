@@ -10,10 +10,13 @@ import {
   Platform,
   ScrollView
 } from 'react-native';
-import { createCustomerProfile } from '../services/firebase';
+import { useAuth } from '../context/AuthContext';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../config/firebase';
+import { createStripeCustomer } from '../services/stripeService';
 
-const ProfileCreationScreen = (props = {}) => {
-  const { onLogin = () => {} } = props;
+const ProfileCreationScreen = ({ onBackToLogin }) => {
+  const { signup, refreshProfile, currentUser } = useAuth();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,21 +31,65 @@ const ProfileCreationScreen = (props = {}) => {
 
     setLoading(true);
     try {
+      let user = currentUser;
+      
+      // If no user exists, create one with Firebase Auth
+      if (!user) {
+        const userCredential = await signup(email, password);
+        user = userCredential.user;
+      }
+
+      // Create Stripe customer first
+      console.log('Creating Stripe customer...');
+      const stripeCustomer = await createStripeCustomer({
+        email: user.email,
+        name: username,
+        metadata: {
+          firebaseUid: user.uid,
+          username: username
+        }
+      });
+      console.log('✅ Stripe customer created with ID:', stripeCustomer.id);
+
+      // Create customer profile in Firestore with Stripe customer ID
       const customerData = {
         username,
-        email,
-        password,
+        email: user.email,
         phoneNumber,
+        firebaseUid: user.uid,
+        stripeCustomerId: stripeCustomer.id, // Save Stripe customer ID
         createdAt: new Date(),
         updatedAt: new Date()
       };
 
-      const customer = await createCustomerProfile(customerData);
-      onLogin(customer);
+      console.log('💾 Saving customer profile with stripeCustomerId:', stripeCustomer.id);
+      // Use the Firebase Auth UID as the document ID
+      const customerRef = doc(db, 'customers', user.uid);
+      await setDoc(customerRef, customerData);
+      console.log('✅ Customer profile saved successfully');
+
+      // Refresh the profile in AuthContext
+      await refreshProfile();
+
+      // Don't show alert - the AuthContext will handle navigation automatically
     } catch (error) {
-      Alert.alert('Error', 'Failed to create profile. Please try again.');
+      console.error('Profile creation error:', error);
+      let errorMessage = 'Failed to create profile. Please try again.';
+      
+      if (error.code === 'auth/email-already-in-use') {
+        errorMessage = 'An account with this email already exists. Please login instead.';
+      } else if (error.code === 'auth/weak-password') {
+        errorMessage = 'Password is too weak. Please choose a stronger password.';
+      } else if (error.code === 'auth/invalid-email') {
+        errorMessage = 'Please enter a valid email address.';
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      Alert.alert('Error', errorMessage);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -104,6 +151,17 @@ const ProfileCreationScreen = (props = {}) => {
               {loading ? 'Creating Profile...' : 'Complete Setup'}
             </Text>
           </TouchableOpacity>
+
+          {onBackToLogin && (
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={onBackToLogin}
+            >
+              <Text style={styles.backButtonText}>
+                Back to Login
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -178,5 +236,14 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  backButton: {
+    alignItems: 'center',
+    marginTop: 15,
+    padding: 10,
+  },
+  backButtonText: {
+    color: '#007AFF',
+    fontSize: 14,
   },
 }); 
