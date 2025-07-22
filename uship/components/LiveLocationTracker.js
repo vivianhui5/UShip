@@ -139,7 +139,7 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
         >
           <View style={styles.mapContainer}>
             <MapView
-              provider={PROVIDER_GOOGLE}
+              provider={Platform.OS === 'ios' ? undefined : PROVIDER_GOOGLE}
               style={styles.map}
               initialRegion={{
                 latitude: driverLocation.latitude,
@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
   coordinateValue: {
     fontSize: 14,
     color: '#333',
-    fontFamily: 'monospace',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
     fontWeight: '600',
   },
   accuracyText: {

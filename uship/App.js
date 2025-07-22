@@ -59,8 +59,8 @@ function MainApp() {
         {totalUnreadCount > 0 && (
           <View style={{
             position: 'absolute',
-            right: -6,
-            top: -3,
+            right: -8,
+            top: -5,
             backgroundColor: '#dc3545',
             borderRadius: 10,
             minWidth: 20,
@@ -138,15 +138,19 @@ function MainApp() {
               tabBarIcon: ({ focused, color, size }) => {
                 let iconName;
 
-                if (route.name === 'Find Deliveries') {
-                  iconName = focused ? 'search' : 'search-outline';
+                if (route.name === 'Request') {
+                  iconName = focused ? 'add' : 'add-outline';
                   return (
                     <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
-                      <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#007AFF'} />
+                      <Ionicons name={iconName} size={24} color={focused ? '#fff' : '#007AFF'} />
                     </View>
                   );
                 } else if (route.name === 'Messages') {
-                  return <MessagesTabIcon focused={focused} color={color} size={size} />;
+                  return (
+                    <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
+                      <MessagesTabIcon focused={focused} color={focused ? '#fff' : '#007AFF'} size={22} />
+                    </View>
+                  );
                 } else if (route.name === 'My Packages') {
                   iconName = focused ? 'cube' : 'cube-outline';
                   return (
@@ -178,19 +182,13 @@ function MainApp() {
                 fontWeight: '600',
                 marginTop: -5,
               },
-              headerStyle: {
-                backgroundColor: '#fff',
-                borderBottomWidth: 1,
-                borderBottomColor: '#E5E5EA',
-              },
-              headerTitleStyle: styles.headerTitle,
-              headerTintColor: '#007AFF',
+              headerShown: false, // Remove React Navigation headers since we use custom ScreenHeader
             })}
           >
-            <Tab.Screen name="Find Deliveries" component={RequestScreen} />
+            <Tab.Screen name="Request" component={RequestScreen} />
             <Tab.Screen 
               name="Messages" 
-              children={({ navigation }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} navigation={navigation} />}
+              children={({ navigation, route }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} navigation={navigation} route={route} />}
             />
             <Tab.Screen name="My Packages" component={MyPackagesScreen} />
             <Tab.Screen 

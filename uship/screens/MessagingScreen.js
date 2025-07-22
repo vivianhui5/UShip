@@ -9,27 +9,91 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
 import MessageItem from '../components/MessageItem';
-import { sendMessage, getMessages, markMessagesAsRead } from '../services/messagingService';
+import { 
+  sendMessage, 
+  getMessages, 
+  markMessagesAsRead,
+  getUserConversations,
+  getConversationMessages,
+  markConversationAsRead
+} from '../services/messagingService';
 import { useAuth } from '../context/AuthContext';
 
 export default function MessagingScreen({ navigation, route, onUnreadCountChange }) {
   // Handle the case where route might not have params (when called from tab navigator)
   const orderId = route?.params?.orderId;
+  const conversationId = route?.params?.conversationId;
+  // Get the selected states from navigation params if provided
+  const initialSelectedConversationId = route?.params?.selectedConversationId || conversationId;
+  const initialSelectedOrderId = route?.params?.selectedOrderId || orderId;
+  
   const [messages, setMessages] = useState([]);
+  const [conversations, setConversations] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedConversationId, setSelectedConversationId] = useState(initialSelectedConversationId);
+  const [selectedOrderId, setSelectedOrderId] = useState(initialSelectedOrderId);
   const flatListRef = useRef(null);
   const { customerProfile } = useAuth();
 
   useEffect(() => {
-    loadMessages();
-    const interval = setInterval(loadMessages, 3000); // Poll every 3 seconds
-    return () => clearInterval(interval);
-  }, [customerProfile]);
+    // Update internal state when route params change
+    const newConversationId = route?.params?.selectedConversationId || route?.params?.conversationId;
+    const newOrderId = route?.params?.selectedOrderId || route?.params?.orderId;
+    
+    console.log('🔄 Route params changed:', {
+      newConversationId,
+      newOrderId,
+      allParams: route?.params
+    });
+    
+    setSelectedConversationId(newConversationId);
+    setSelectedOrderId(newOrderId);
+  }, [route?.params]);
+
+  useEffect(() => {
+    console.log('🎯 Main useEffect triggered:', {
+      selectedConversationId,
+      selectedOrderId,
+      customerProfile: !!customerProfile
+    });
+    
+    if (selectedConversationId || selectedOrderId) {
+      console.log('📨 Loading individual conversation messages');
+      loadMessages();
+      const interval = setInterval(loadMessages, 3000); // Poll every 3 seconds
+      return () => clearInterval(interval);
+    } else {
+      console.log('📋 Loading conversations list');
+      loadConversations();
+      const interval = setInterval(loadConversations, 5000); // Poll every 5 seconds
+      return () => clearInterval(interval);
+    }
+  }, [customerProfile, selectedConversationId, selectedOrderId]);
+
+  const loadConversations = async () => {
+    try {
+      if (!customerProfile) {
+        console.log('No customer profile available');
+        return;
+      }
+
+      console.log('📱 Loading conversations for customer:', customerProfile.id);
+      const userConversations = await getUserConversations(customerProfile.id);
+      console.log('📱 Found conversations:', userConversations.length, userConversations);
+      setConversations(userConversations);
+      setLoading(false);
+    } catch (error) {
+      console.error('❌ Error loading conversations:', error);
+      setLoading(false);
+    }
+  };
 
   const loadMessages = async () => {
     try {
@@ -38,20 +102,23 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         return;
       }
 
-      // If no orderId, we're in the tab view - should show conversation list
-      if (!orderId) {
-        console.log('No orderId provided - showing conversation list placeholder');
-        setMessages([]);
-        setLoading(false);
-        return;
-      }
-
-      console.log('Current user loaded from AuthContext:', customerProfile.id);
-      const fetchedMessages = await getMessages(orderId);
-      setMessages(fetchedMessages);
+      let fetchedMessages = [];
       
-      // Mark messages as read
-      await markMessagesAsRead(orderId, customerProfile.id);
+      if (selectedConversationId) {
+        // Load messages by conversation ID
+        console.log('Loading messages for conversation:', selectedConversationId);
+        fetchedMessages = await getConversationMessages(selectedConversationId);
+        // Mark conversation as read
+        await markConversationAsRead(selectedConversationId, customerProfile.id);
+      } else if (selectedOrderId) {
+        // Load messages by order ID (legacy support)
+        console.log('Loading messages for order:', selectedOrderId);
+        fetchedMessages = await getMessages(selectedOrderId);
+        // Mark messages as read
+        await markMessagesAsRead(selectedOrderId, customerProfile.id);
+      }
+      
+      setMessages(fetchedMessages);
     } catch (error) {
       console.error('Error loading messages:', error);
     } finally {
@@ -59,16 +126,32 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     }
   };
 
-  const sendMessageToOrder = async () => {
-    if (!newMessage.trim() || !orderId) return;
+  const sendMessageToConversation = async () => {
+    if (!newMessage.trim()) return;
 
     try {
-      const messageData = {
-        orderId: orderId,
-        senderId: customerProfile.id,
-        senderName: customerProfile.username,
-        message: newMessage.trim(),
-      };
+      let messageData;
+      
+      if (selectedConversationId) {
+        // Send message to conversation
+        messageData = {
+          conversationId: selectedConversationId,
+          senderId: customerProfile.id,
+          senderName: customerProfile.username,
+          message: newMessage.trim(),
+        };
+      } else if (selectedOrderId) {
+        // Send message to order (legacy support)
+        messageData = {
+          orderId: selectedOrderId,
+          senderId: customerProfile.id,
+          senderName: customerProfile.username,
+          message: newMessage.trim(),
+        };
+      } else {
+        Alert.alert('Error', 'No conversation or order selected');
+        return;
+      }
 
       await sendMessage(messageData);
       setNewMessage('');
@@ -77,6 +160,31 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       console.error('Error sending message:', error);
       Alert.alert('Error', 'Failed to send message');
     }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      if (selectedConversationId || selectedOrderId) {
+        await loadMessages();
+      } else {
+        await loadConversations();
+      }
+    } catch (error) {
+      console.error('Error refreshing:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleConversationPress = (conversation) => {
+    console.log('🎯 Conversation pressed:', conversation.id);
+    
+    // Update the selected conversation state
+    setSelectedConversationId(conversation.id);
+    setSelectedOrderId(conversation.orderId);
+    setMessages([]); // Clear current messages while loading
+    setLoading(true);
   };
 
   const renderMessageItem = ({ item: message }) => {
@@ -91,48 +199,171 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     );
   };
 
+  const renderConversationItem = ({ item: conversation }) => {
+    const otherParticipant = conversation.participant1Id === customerProfile.id 
+      ? {
+          id: conversation.participant2Id,
+          name: conversation.participant2Name,
+          email: conversation.participant2Email
+        }
+      : {
+          id: conversation.participant1Id,
+          name: conversation.participant1Name,
+          email: conversation.participant1Email
+        };
+
+    const hasUnread = conversation.unreadCount > 0;
+    
+    return (
+      <TouchableOpacity 
+        style={[styles.conversationCard, hasUnread && styles.unreadConversationCard]}
+        onPress={() => handleConversationPress(conversation)}
+      >
+        <View style={styles.avatarContainer}>
+          <View style={[styles.avatar, hasUnread && styles.unreadAvatar]}>
+            <Text style={styles.avatarText}>
+              {otherParticipant.name ? otherParticipant.name.charAt(0).toUpperCase() : '?'}
+            </Text>
+          </View>
+          {hasUnread && (
+            <View style={styles.unreadDot}>
+              <Text style={styles.unreadCount}>
+                {conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}
+              </Text>
+            </View>
+          )}
+        </View>
+        
+        <View style={styles.conversationContent}>
+          <View style={styles.conversationHeader}>
+            <Text style={[styles.participantName, hasUnread && styles.unreadParticipantName]}>
+              {otherParticipant.name || 'Unknown User'}
+            </Text>
+            <Text style={styles.timeText}>
+              {conversation.lastMessageAt ? 
+                new Date(conversation.lastMessageAt.toDate ? conversation.lastMessageAt.toDate() : conversation.lastMessageAt)
+                  .toLocaleDateString() : 'No date'}
+            </Text>
+          </View>
+          
+          <Text style={[styles.lastMessage, hasUnread && styles.unreadLastMessage]} numberOfLines={1}>
+            {conversation.lastMessage || 'No messages yet'}
+          </Text>
+          
+          {conversation.orderId && (
+            <Text style={styles.orderInfo}>Order #{conversation.orderId.slice(-6)}</Text>
+          )}
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   if (loading) {
     console.log('Rendering loading state...');
     return (
       <View style={styles.loadingContainer}>
-        <Text style={styles.loadingText}>Loading messages...</Text>
+        <Text style={styles.loadingText}>Loading...</Text>
       </View>
     );
   }
 
-  // If no orderId, show conversation list placeholder
-  if (!orderId) {
+  // If no selectedConversationId or selectedOrderId, show conversation list
+  if (!selectedConversationId && !selectedOrderId) {
     return (
       <View style={styles.container}>
-        <View style={styles.contentContainer}>
-          <ScreenHeader 
-            title="Messages" 
-            icon="chatbubbles"
-            showBackground
-          />
-          <View style={styles.emptyContainer}>
-            <Ionicons name="chatbubbles-outline" size={64} color="#ccc" />
-            <Text style={styles.emptyText}>No active conversations</Text>
-            <Text style={styles.emptySubtext}>Start a delivery request to begin messaging with drivers</Text>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.contentContainer}>
         <ScreenHeader 
           title="Messages" 
           icon="chatbubbles"
           showBackground
         />
+        <View style={styles.contentContainer}>
+          {conversations.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="chatbubbles-outline" size={64} color="#ccc" />
+              <Text style={styles.emptyText}>No active conversations</Text>
+              <Text style={styles.emptySubtext}>Start a delivery request to begin messaging with drivers</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={conversations}
+              keyExtractor={(item) => item.id}
+              renderItem={renderConversationItem}
+              style={styles.conversationsList}
+              contentContainerStyle={styles.listContainer}
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor="#007AFF"
+                  colors={["#007AFF"]}
+                />
+              }
+            />
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  // Get conversation details for header
+  const getConversationHeader = () => {
+    if (selectedConversationId) {
+      // Find the conversation to get participant info
+      const conversation = conversations.find(c => c.id === selectedConversationId);
+      if (conversation) {
+        const otherParticipant = conversation.participant1Id === customerProfile.id 
+          ? {
+              name: conversation.participant2Name,
+              email: conversation.participant2Email
+            }
+          : {
+              name: conversation.participant1Name,
+              email: conversation.participant1Email
+            };
+        return otherParticipant.name || 'Unknown User';
+      }
+    }
+    
+    // Fallback to route params
+    const driverName = route?.params?.driverName;
+    if (driverName) {
+      return driverName;
+    }
+    
+    return 'Driver';
+  };
+
+  const getConversationSubtitle = () => {
+    const orderId = selectedOrderId || route?.params?.orderId;
+    if (orderId) {
+      return `Order #${orderId.slice(-6)}`;
+    }
+    return 'Delivery conversation';
+  };
+
+  // Show individual conversation messages
+  return (
+    <View style={styles.container}>
+      <ScreenHeader 
+        title={getConversationHeader()} 
+        subtitle={getConversationSubtitle()}
+        icon="person-circle"
+        showBackground
+        onBackPress={() => {
+          setSelectedConversationId(null);
+          setSelectedOrderId(null);
+          setMessages([]);
+          setLoading(true);
+        }}
+        showBackButton={true}
+      />
+      <View style={styles.contentContainer}>
         {messages.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="chatbubbles-outline" size={64} color="#ccc" />
             <Text style={styles.emptyText}>No messages yet</Text>
-            <Text style={styles.emptySubtext}>Start the conversation!</Text>
+            <Text style={styles.emptySubtext}>Start chatting with {getConversationHeader()}</Text>
           </View>
         ) : (
           <FlatList
@@ -144,36 +375,38 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
             showsVerticalScrollIndicator={false}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
-            ListEmptyComponent={() => (
-              <View style={styles.emptyMessagesContainer}>
-                <Text style={styles.emptyMessagesText}>No messages yet</Text>
-                <Text style={styles.emptyMessagesSubtext}>Start the conversation!</Text>
-              </View>
-            )}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor="#007AFF"
+                colors={["#007AFF"]}
+              />
+            }
           />
         )}
       </View>
 
-      {/* Message Input - only show if we have an orderId */}
-      {orderId && (
-        <View style={[styles.inputContainer, Platform.OS === 'ios' && styles.iosInputContainer]}>
-          <TextInput
-            style={[styles.messageInput, Platform.OS === 'ios' && styles.iosMessageInput]}
-            placeholder="Type a message..."
-            value={newMessage}
-            onChangeText={setNewMessage}
-            multiline={true}
-            maxLength={500}
-            textAlignVertical="center"
-          />
-          <TouchableOpacity
-            style={[styles.sendButton, !newMessage.trim() && styles.sendButtonDisabled]}
-            onPress={sendMessageToOrder}
-            disabled={!newMessage.trim()}
-          >
-            <Ionicons name="send" size={20} color={newMessage.trim() ? "#007AFF" : "#ccc"} />
-          </TouchableOpacity>
-        </View>
+      {/* Message Input - only show if we have a selectedConversationId or selectedOrderId */}
+      {(selectedConversationId || selectedOrderId) && (
+      <View style={[styles.inputContainer, Platform.OS === 'ios' && styles.iosInputContainer]}>
+        <TextInput
+          style={[styles.messageInput, Platform.OS === 'ios' && styles.iosMessageInput]}
+          placeholder="Type a message..."
+          value={newMessage}
+          onChangeText={setNewMessage}
+          multiline={true}
+          maxLength={500}
+          textAlignVertical="center"
+        />
+        <TouchableOpacity
+          style={[styles.sendButton, !newMessage.trim() && styles.sendButtonDisabled]}
+          onPress={sendMessageToConversation}
+          disabled={!newMessage.trim()}
+        >
+          <Ionicons name="send" size={20} color={newMessage.trim() ? "#007AFF" : "#ccc"} />
+        </TouchableOpacity>
+      </View>
       )}
     </View>
   );
@@ -196,6 +429,7 @@ const styles = StyleSheet.create({
   contentContainer: {
     flex: 1,
     padding: 20,
+    paddingTop: 0,
   },
   titleContainer: {
     flexDirection: 'row',
@@ -624,5 +858,8 @@ const styles = StyleSheet.create({
   iosMessageInput: {
     paddingTop: 8,
     paddingBottom: 8,
+  },
+  conversationsList: {
+    flex: 1,
   },
 }); 

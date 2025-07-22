@@ -124,7 +124,7 @@ export default function PackageDetails({ route, navigation }) {
               </Text>
             </View>
             <View style={styles.detailItem}>
-              <Ionicons name="scale-outline" size={24} color="#666" />
+              <Ionicons name="barbell-outline" size={24} color="#666" />
               <Text style={styles.detailLabel}>Weight</Text>
               <Text style={styles.detailValue}>{packageData.weight} lbs</Text>
             </View>

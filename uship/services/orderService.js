@@ -11,6 +11,7 @@ import {
   getDoc
 } from 'firebase/firestore';
 import { transferToDriver } from './paymentService';
+import { chargeCustomerForOrder } from './stripeService';
 
 /**
  * Get all orders
@@ -331,8 +332,51 @@ export const markOrderAsFulfilled = async (orderId, driverId) => {
       updatedAt: new Date()
     });
     
-    // Transfer payment to driver if order has a bid price
-    if (orderData.bidPrice && orderData.bidPrice > 0) {
+    // Step 1: Charge the customer's payment method
+    let customerPayment = null;
+    if (orderData.paymentMethodId && orderData.customerId && orderData.bidPrice > 0) {
+      try {
+        console.log('💳 Charging customer for completed delivery...');
+        customerPayment = await chargeCustomerForOrder(
+          orderData.customerId,
+          orderData.paymentMethodId,
+          orderData.bidPrice,
+          orderId
+        );
+        
+        // Update order with payment information
+        await updateDoc(orderRef, {
+          customerPayment: {
+            paymentIntentId: customerPayment.id,
+            amount: orderData.bidPrice,
+            status: 'succeeded',
+            chargedAt: new Date()
+          },
+          updatedAt: new Date()
+        });
+        
+        console.log('✅ Customer charged successfully:', customerPayment.id);
+      } catch (paymentError) {
+        console.error('❌ Failed to charge customer:', paymentError);
+        
+        // Update order with payment failure
+        await updateDoc(orderRef, {
+          customerPayment: {
+            error: paymentError.message,
+            amount: orderData.bidPrice,
+            status: 'failed',
+            attemptedAt: new Date()
+          },
+          updatedAt: new Date()
+        });
+        
+        // Don't proceed with driver payment if customer charge failed
+        throw new Error(`Customer payment failed: ${paymentError.message}`);
+      }
+    }
+    
+    // Step 2: Transfer payment to driver if customer was charged successfully
+    if (orderData.bidPrice && orderData.bidPrice > 0 && customerPayment) {
       try {
         console.log(`Transferring $${orderData.bidPrice} to driver ${driverId} for order ${orderId}`);
         

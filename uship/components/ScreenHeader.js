@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 const ScreenHeader = ({ 
@@ -9,7 +9,8 @@ const ScreenHeader = ({
   style,
   showBackground = true,
   rightComponent,
-  showBackButton 
+  showBackButton,
+  onBackPress
 }) => {
   return (
     <View style={[
@@ -19,12 +20,23 @@ const ScreenHeader = ({
     ]}>
       <View style={styles.headerContent}>
         {(icon || showBackButton) && (
-          <Ionicons 
-            name={showBackButton ? "chevron-back" : icon} 
-            size={28} 
-            color="#007AFF" 
-            style={styles.headerIcon} 
-          />
+          showBackButton ? (
+            <TouchableOpacity onPress={onBackPress} style={styles.backButton}>
+              <Ionicons 
+                name="chevron-back" 
+                size={28} 
+                color="#007AFF" 
+                style={styles.headerIcon} 
+              />
+            </TouchableOpacity>
+          ) : (
+            <Ionicons 
+              name={icon} 
+              size={28} 
+              color="#007AFF" 
+              style={styles.headerIcon} 
+            />
+          )
         )}
         <View style={styles.headerText}>
           <Text style={styles.title}>{title}</Text>
@@ -85,6 +97,11 @@ const styles = StyleSheet.create({
   },
   rightComponent: {
     marginLeft: 15,
+  },
+  backButton: {
+    padding: 5,
+    marginRight: 10,
+    marginLeft: -5,
   },
 });
 

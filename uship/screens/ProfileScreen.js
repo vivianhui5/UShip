@@ -11,6 +11,7 @@ import {
   Modal,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
@@ -34,6 +35,7 @@ export default function ProfileScreen({ navigation }) {
   const [showAddPaymentModal, setShowAddPaymentModal] = useState(false);
   const [cardForm, setCardForm] = useState({ complete: false });
   const [addingCard, setAddingCard] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Editable profile fields
   const [editedProfile, setEditedProfile] = useState({
@@ -228,10 +230,32 @@ export default function ProfileScreen({ navigation }) {
     }
   };
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refreshProfile(),
+        loadPaymentMethods()
+      ]);
+    } catch (error) {
+      console.error('Error refreshing profile:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
     <ScrollView
         style={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#007AFF"
+            colors={["#007AFF"]}
+          />
+        }
       >
       <ScreenHeader
         title="Profile"
@@ -605,7 +629,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 0,
+    marginBottom: 15,
     paddingVertical: 5,
   },
   headerLeft: {
@@ -624,13 +648,16 @@ const styles = StyleSheet.create({
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
+    alignItems: 'flex-start',
   },
   infoLabel: {
     fontSize: 16,
     color: '#666',
+    width: 80,
+    flexShrink: 0,
   },
   infoValue: {
     fontSize: 16,

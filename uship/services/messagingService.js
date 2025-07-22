@@ -244,6 +244,15 @@ export const sendMessage = async (messageData) => {
       readBy: { [messageData.senderId]: true } // Initialize with sender as having read it
     });
 
+    // Update conversation last message if conversationId is provided
+    if (messageData.conversationId) {
+      await updateConversationLastMessage(
+        messageData.conversationId, 
+        messageData.message, 
+        messageData.senderId
+      );
+    }
+
     return docRef.id;
   } catch (error) {
     console.error('Error sending message:', error);

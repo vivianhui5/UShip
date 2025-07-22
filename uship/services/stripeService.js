@@ -330,6 +330,62 @@ export const addPaymentMethod = async (customerId, cardForm) => {
   }
 };
 
+/**
+ * Charge a customer's payment method for an order
+ * @param {string} customerId - Stripe customer ID
+ * @param {string} paymentMethodId - Payment method ID to charge
+ * @param {number} amount - Amount to charge in dollars
+ * @param {string} orderId - Order ID for reference
+ * @returns {Promise<Object>} Payment intent result
+ */
+export const chargeCustomerForOrder = async (customerId, paymentMethodId, amount, orderId) => {
+  try {
+    console.log('💳 Charging customer for order:', {
+      customerId,
+      paymentMethodId,
+      amount,
+      orderId
+    });
+
+    const params = new URLSearchParams();
+    params.append('amount', Math.round(amount * 100)); // Convert to cents
+    params.append('currency', 'usd');
+    params.append('customer', customerId);
+    params.append('payment_method', paymentMethodId);
+    params.append('confirmation_method', 'automatic');
+    params.append('confirm', 'true'); // Automatically confirm the payment
+    params.append('metadata[orderId]', orderId);
+    params.append('metadata[type]', 'delivery_payment');
+    params.append('description', `UShip delivery payment for order ${orderId}`);
+
+    const response = await fetch(`${API_URL}/payment_intents`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: params.toString()
+    });
+
+    const paymentData = await response.json();
+    console.log('💳 Payment result:', paymentData);
+
+    if (!response.ok) {
+      throw new Error(paymentData.error?.message || 'Failed to charge payment method');
+    }
+
+    if (paymentData.status !== 'succeeded') {
+      throw new Error('Payment was not successful: ' + paymentData.status);
+    }
+
+    console.log('✅ Payment successful:', paymentData.id);
+    return paymentData;
+  } catch (error) {
+    console.error('❌ Error charging customer:', error);
+    throw error;
+  }
+};
+
 export const getCustomerPaymentMethods = async (customerId) => {
   try {
     console.log('Getting payment methods for customer:', customerId);
@@ -453,10 +509,11 @@ export const setDefaultPaymentMethod = async (customerId, paymentMethodId) => {
 
 export const deletePaymentMethod = async (paymentMethodId) => {
   try {
-    console.log('Deleting payment method:', paymentMethodId);
+    console.log('Detaching payment method:', paymentMethodId);
 
-    const response = await fetch(`${API_URL}/payment_methods/${paymentMethodId}`, {
-      method: 'DELETE',
+    // Detach the payment method from the customer instead of deleting it
+    const response = await fetch(`${API_URL}/payment_methods/${paymentMethodId}/detach`, {
+      method: 'POST',
       headers: {
         'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -464,14 +521,16 @@ export const deletePaymentMethod = async (paymentMethodId) => {
       }
     });
 
+    const responseData = await response.json();
+    console.log('Detach Payment Method Response:', responseData);
+
     if (!response.ok) {
-      const responseData = await response.json();
-      throw new Error(responseData.error?.message || 'Failed to delete payment method');
+      throw new Error(responseData.error?.message || 'Failed to remove payment method');
     }
 
     return true;
   } catch (error) {
-    console.error('Error deleting payment method:', {
+    console.error('Error removing payment method:', {
       message: error.message,
       stack: error.stack,
       response: error.response

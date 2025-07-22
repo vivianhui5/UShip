@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, FlatList, 
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
 import OrderCard from '../components/OrderCard';
+import LiveLocationTracker from '../components/LiveLocationTracker';
 import { getOrdersByCustomer, cancelOrder } from '../services/orderService';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatTime } from '../utils/dateUtils';
@@ -57,6 +58,8 @@ export default function MyPackagesScreen({ navigation }) {
         return '#28a745';
       case 'in_transit':
         return '#007AFF';
+      case 'on-the-way':
+        return '#007AFF';
       case 'delivered':
         return '#6c757d';
       default:
@@ -72,6 +75,8 @@ export default function MyPackagesScreen({ navigation }) {
         return 'checkmark-circle-outline';
       case 'in_transit':
         return 'car-outline';
+      case 'on-the-way':
+        return 'navigate-outline';
       case 'delivered':
         return 'checkmark-done-circle-outline';
       default:
@@ -81,33 +86,52 @@ export default function MyPackagesScreen({ navigation }) {
 
   const handleMessageDriver = async (order) => {
     try {
-      const { db } = await import('../config/firebase');
-      const { collection, query, where, getDocs } = await import('firebase/firestore');
-
-      // Query conversations collection to find the conversation for this order
-      const conversationsRef = collection(db, 'conversations');
-      const q = query(conversationsRef, where('orderId', '==', order.id));
-      const querySnapshot = await getDocs(q);
-
-      if (!querySnapshot.empty) {
-        // Get the first matching conversation
-        const conversationDoc = querySnapshot.docs[0];
-        const conversationData = conversationDoc.data();
-
-        // Navigate to messaging screen with the conversation data
-        navigation.navigate('Messages', {
-          conversationId: conversationDoc.id,
-          orderId: order.id,
-          driverId: order.driverId,
-          driverName: order.driverName,
-          conversation: conversationData
-        });
-      } else {
-        Alert.alert('Error', 'No conversation found for this order');
+      if (!order.acceptedBy && !order.driverId) {
+        Alert.alert('Error', 'This order has not been accepted by a driver yet.');
+        return;
       }
+
+      const { createOrFindConversation } = await import('../services/messagingService');
+      
+      // Always use createOrFindConversation which will either find existing or create new
+      const conversationId = await createOrFindConversation(
+        customerProfile.id,
+        order.acceptedBy?.driverId || order.driverId,
+        {
+          id: customerProfile.id,
+          name: customerProfile.username,
+          username: customerProfile.username,
+          email: customerProfile.email
+        },
+        {
+          id: order.acceptedBy?.driverId || order.driverId,
+          name: order.acceptedBy?.driverName || order.driverName,
+          username: order.acceptedBy?.driverName || order.driverName,
+          email: order.acceptedBy?.driverEmail || order.driverEmail
+        },
+        order.id
+      );
+
+      if (!conversationId) {
+        throw new Error('Failed to create or find conversation');
+      }
+
+      // Navigate to messaging screen with the conversation ID and force it to show the conversation
+      const navParams = {
+        conversationId: conversationId,
+        orderId: order.id,
+        driverId: order.acceptedBy?.driverId || order.driverId,
+        driverName: order.acceptedBy?.driverName || order.driverName,
+        // Add these parameters to match the conversation view state
+        selectedConversationId: conversationId,
+        selectedOrderId: order.id
+      };
+      
+      console.log('🚀 Navigating to Messages with params:', navParams);
+      navigation.navigate('Messages', navParams);
     } catch (error) {
-      console.error('Error finding conversation:', error);
-      Alert.alert('Error', 'Failed to open conversation');
+      console.error('Error handling message to driver:', error);
+      Alert.alert('Error', 'Failed to open conversation with driver. Please try again.');
     }
   };
 
@@ -117,7 +141,7 @@ export default function MyPackagesScreen({ navigation }) {
 
   const renderPackageItem = ({ item }) => {
     const isExpanded = expandedPackageId === item.id;
-    const hasDriver = !!item.driverName;
+    const hasDriver = !!(item.acceptedBy?.driverName || item.driverName);
     const isOnTheWay = item.status === 'on-the-way';
     
     return (
@@ -169,7 +193,7 @@ export default function MyPackagesScreen({ navigation }) {
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>Driver:</Text>
             <Text style={styles.detailValue}>
-              {item.driverName || 'Not assigned'}
+              {item.acceptedBy?.driverName || item.driverName || 'Not assigned'}
             </Text>
           </View>
           <View style={styles.detailRow}>
@@ -192,7 +216,7 @@ export default function MyPackagesScreen({ navigation }) {
                   </Text>
                 </View>
                 <View style={styles.expandedItem}>
-                  <Ionicons name="scale-outline" size={20} color="#666" />
+                  <Ionicons name="barbell-outline" size={20} color="#666" />
                   <Text style={styles.expandedLabel}>Weight</Text>
                   <Text style={styles.expandedValue}>{item.weight} lbs</Text>
                 </View>
@@ -232,7 +256,7 @@ export default function MyPackagesScreen({ navigation }) {
               </View>
             )}
 
-            {item.driverName && (
+            {hasDriver && (
               <TouchableOpacity 
                 style={styles.messageButton}
                 onPress={() => handleMessageDriver(item)}
@@ -258,7 +282,7 @@ export default function MyPackagesScreen({ navigation }) {
   // Filter orders based on active tab
   const currentPackages = orders.filter(order => {
     if (activeTab === 'active') {
-      return ['pending', 'accepted', 'in_transit'].includes(order.status);
+      return ['pending', 'accepted', 'in_transit', 'on-the-way'].includes(order.status);
     } else {
       return order.status === 'delivered';
     }
@@ -267,32 +291,30 @@ export default function MyPackagesScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.headerAndTabsContainer}>
-        <ScreenHeader 
-          title="My Packages" 
-          icon="cube"
-          showBackground
-        />
-
-        <View style={styles.tabBarWrapper}>
-          <View style={styles.tabBar}>
-            <TouchableOpacity
-              style={[styles.tab, activeTab === 'active' && styles.activeTab]}
-              onPress={() => setActiveTab('active')}
-            >
-              <Text style={[styles.tabText, activeTab === 'active' && styles.activeTabText]}>
-                Active Packages
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tab, activeTab === 'delivered' && styles.activeTab]}
-              onPress={() => setActiveTab('delivered')}
-            >
-              <Text style={[styles.tabText, activeTab === 'delivered' && styles.activeTabText]}>
-                Delivered
-              </Text>
-            </TouchableOpacity>
-          </View>
+      <ScreenHeader 
+        title="My Packages" 
+        icon="cube"
+        showBackground
+      />
+      
+      <View style={styles.tabBarWrapper}>
+        <View style={styles.tabBar}>
+          <TouchableOpacity
+            style={[styles.tab, activeTab === 'active' && styles.activeTab]}
+            onPress={() => setActiveTab('active')}
+          >
+            <Text style={[styles.tabText, activeTab === 'active' && styles.activeTabText]}>
+              Active Packages
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tab, activeTab === 'completed' && styles.activeTab]}
+            onPress={() => setActiveTab('completed')}
+          >
+            <Text style={[styles.tabText, activeTab === 'completed' && styles.activeTabText]}>
+              Delivered
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -516,7 +538,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   tabBarWrapper: {
-    paddingHorizontal: 16,
+    marginHorizontal: 20,
     marginBottom: 16,
   },
   tabBar: {
@@ -548,9 +570,5 @@ const styles = StyleSheet.create({
   },
   activeTabText: {
     color: '#fff',
-  },
-  headerAndTabsContainer: {
-    padding: 16,
-    backgroundColor: '#f8f9fa',
   },
 }); 

@@ -22,7 +22,10 @@
           "location"
         ]
       },
-      "bundleIdentifier": "com.vivianhui.uship"
+      "bundleIdentifier": "com.vivianhui.uship",
+      "config": {
+        "googleMapsApiKey": "REDACTED"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -38,7 +41,12 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.ACCESS_BACKGROUND_LOCATION"
-      ]
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": "REDACTED"
+        }
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -54,7 +62,8 @@
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true
         }
-      ]
+      ],
+      "expo-task-manager"
     ],
     "extra": {
       "eas": {

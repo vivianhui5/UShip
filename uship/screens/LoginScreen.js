@@ -52,7 +52,7 @@ export default function LoginScreen({ onSignUp }) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={styles.formContainer}>
-        <Text style={styles.title}>UShip</Text>
+        <Text style={styles.title}>BoxRides</Text>
         <Text style={styles.subtitle}>
           Welcome Back
         </Text>

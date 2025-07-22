@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIn
 import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
 import AddressInput from '../components/AddressInput';
-import DeadlinePicker from '../components/DeadlinePicker';
 import ShippingEstimates from '../components/ShippingEstimates';
 import PaymentMethodsModal from '../components/PaymentMethodsModal';
 import { createOrder } from '../services/orderService';
@@ -25,11 +24,20 @@ export default function RequestScreen({ navigation }) {
   });
   
   // Other state variables
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const getTwoDaysFromNow = () => {
+    const date = new Date();
+    date.setDate(date.getDate() + 2);
+    date.setHours(23, 59, 0, 0); // End of day
+    return date;
+  };
+  
+  const [selectedDate, setSelectedDate] = useState(getTwoDaysFromNow());
   const [carrierEstimates, setCarrierEstimates] = useState([]);
   const [loadingEstimates, setLoadingEstimates] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   // Function to calculate estimated price
   const calculateEstimatedPrice = () => {
@@ -71,6 +79,7 @@ export default function RequestScreen({ navigation }) {
         specialInstructions: formData.notes,
         estimatedPrice: calculateEstimatedPrice(),
         bidPrice: formData.bidPrice ? parseFloat(formData.bidPrice) : 0,
+        paymentMethodId: selectedPaymentMethod?.id, // Use .id since we now store the full object
         status: 'pending',
         createdAt: new Date(),
       };
@@ -91,14 +100,15 @@ export default function RequestScreen({ navigation }) {
               setFormData({
                 pickupAddress: '',
                 destinationAddress: '',
-                bidPrice: '',
+                weight: '',
                 length: '',
                 width: '',
                 height: '',
-                weight: '',
-                notes: ''
+                notes: '',
+                bidPrice: '',
               });
-              setSelectedDate(new Date());
+              setSelectedDate(getTwoDaysFromNow()); // Reset to 2 days from now, end of day
+              setSelectedPaymentMethod(null); // Clear selected payment method
               navigation.navigate('My Packages');
             }
           }
@@ -138,10 +148,46 @@ export default function RequestScreen({ navigation }) {
         loading={loadingEstimates}
       />
 
-      <DeadlinePicker
-        selectedDate={selectedDate}
-        onDateChange={setSelectedDate}
-      />
+      <View style={styles.inputGroup}>
+        <Text style={styles.label}>Delivery Deadline</Text>
+        
+        {/* Date Selection Button */}
+        <TouchableOpacity 
+          style={styles.datePickerButton}
+          onPress={() => setShowDatePicker(true)}
+        >
+          <Ionicons name="calendar-outline" size={20} color="#007AFF" />
+          <View style={styles.datePickerContent}>
+            <Text style={styles.datePickerText}>
+              {selectedDate.toLocaleDateString('en-US', { 
+                weekday: 'short', 
+                month: 'short', 
+                day: 'numeric',
+                year: selectedDate.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined
+              })} by {(() => {
+                const hour = selectedDate.getHours();
+                if (hour === 9) return 'Morning';
+                if (hour === 15) return 'Afternoon';
+                return 'End of Day';
+              })()}
+            </Text>
+            <Text style={styles.datePickerSubtext}>
+              {(() => {
+                const today = new Date();
+                const diffTime = selectedDate.getTime() - today.getTime();
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                
+                if (diffDays === 0) return 'Today';
+                if (diffDays === 1) return 'Tomorrow';
+                if (diffDays === 2) return '2 days';
+                if (diffDays <= 7) return `${diffDays} days`;
+                return `${Math.ceil(diffDays / 7)} week${Math.ceil(diffDays / 7) > 1 ? 's' : ''}`;
+              })()}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#666" />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 
@@ -152,11 +198,31 @@ export default function RequestScreen({ navigation }) {
         <Text style={styles.sectionTitle}>Payment Method</Text>
       </View>
       <TouchableOpacity 
-        style={styles.paymentButton}
+        style={[styles.paymentButton, selectedPaymentMethod && styles.selectedPaymentMethod]}
         onPress={() => setShowPaymentModal(true)}
       >
-        <Text style={styles.paymentButtonText}>Select Payment Method</Text>
-        <Ionicons name="chevron-forward" size={20} color="#666" />
+        {selectedPaymentMethod ? (
+          <View style={styles.selectedPaymentMethodContent}>
+            <View style={styles.cardInfo}>
+              <Ionicons name="card" size={20} color="#007AFF" />
+              <Text style={styles.selectedCardText}>
+                {selectedPaymentMethod.brand?.toUpperCase()} •••• {selectedPaymentMethod.last4}
+              </Text>
+            </View>
+            <View style={styles.cardExpiry}>
+              <Text style={styles.cardExpiryText}>
+                {selectedPaymentMethod.expMonth?.toString().padStart(2, '0')}/{selectedPaymentMethod.expYear}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <Text style={styles.paymentButtonText}>Select Payment Method</Text>
+        )}
+        <Ionicons 
+          name={selectedPaymentMethod ? "checkmark-circle" : "chevron-forward"} 
+          size={20} 
+          color={selectedPaymentMethod ? "#34C759" : "#666"} 
+        />
       </TouchableOpacity>
     </View>
   );
@@ -166,8 +232,9 @@ export default function RequestScreen({ navigation }) {
       visible={showPaymentModal}
       onClose={() => setShowPaymentModal(false)}
       customerId={customerProfile?.stripeCustomerId}
-      onSelectPaymentMethod={(paymentMethodId) => {
-        console.log('Selected payment method:', paymentMethodId);
+      onSelectPaymentMethod={(paymentMethod) => {
+        console.log('Selected payment method:', paymentMethod);
+        setSelectedPaymentMethod(paymentMethod); // Store full object
         setShowPaymentModal(false);
       }}
     />
@@ -178,7 +245,7 @@ export default function RequestScreen({ navigation }) {
       <ScrollView style={styles.scrollView}>
         <ScreenHeader 
           title="Create Delivery Request" 
-          icon="search"
+          icon="add"
           showBackground
         />
         <View style={styles.formContainer}>
@@ -198,7 +265,7 @@ export default function RequestScreen({ navigation }) {
                 setFormData({...formData, pickupAddress: place.formatted_address});
               }}
               placeholder="Enter pickup address"
-              icon="arrow-up-circle-outline"
+              icon="location"
             />
 
             <AddressInput
@@ -210,7 +277,7 @@ export default function RequestScreen({ navigation }) {
                 setFormData({...formData, destinationAddress: place.formatted_address});
               }}
               placeholder="Enter destination address"
-              icon="arrow-down-circle-outline"
+              icon="pin"
             />
           </View>
 
@@ -303,8 +370,191 @@ export default function RequestScreen({ navigation }) {
         </View>
       </ScrollView>
 
-      {/* Payment Method Selection Modal */}
+      {/* Payment Method Modal */}
       {renderPaymentMethodModal()}
+      
+      {/* Date Picker Modal */}
+      <Modal
+        visible={showDatePicker}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowDatePicker(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.datePickerModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Delivery Deadline</Text>
+              <TouchableOpacity onPress={() => setShowDatePicker(false)}>
+                <Ionicons name="close" size={24} color="#666" />
+              </TouchableOpacity>
+            </View>
+            
+            {/* Simple Calendar in Modal */}
+            <View style={styles.modalCalendar}>
+              {(() => {
+                const generateCalendar = () => {
+                  const today = new Date();
+                  const currentMonth = selectedDate.getMonth();
+                  const currentYear = selectedDate.getFullYear();
+                  
+                  const firstDay = new Date(currentYear, currentMonth, 1);
+                  const lastDay = new Date(currentYear, currentMonth + 1, 0);
+                  const startDate = new Date(firstDay);
+                  startDate.setDate(startDate.getDate() - firstDay.getDay());
+                  
+                  const days = [];
+                  const currentDate = new Date(startDate);
+                  
+                  for (let i = 0; i < 42; i++) {
+                    days.push(new Date(currentDate));
+                    currentDate.setDate(currentDate.getDate() + 1);
+                  }
+                  
+                  return days;
+                };
+                
+                const calendarDays = generateCalendar();
+                const today = new Date();
+                const currentMonth = selectedDate.getMonth();
+                const currentYear = selectedDate.getFullYear();
+                
+                return (
+                  <>
+                    {/* Month Navigation */}
+                    <View style={styles.monthHeader}>
+                      <TouchableOpacity 
+                        onPress={() => {
+                          const newDate = new Date(selectedDate);
+                          newDate.setMonth(newDate.getMonth() - 1);
+                          setSelectedDate(new Date(newDate.getFullYear(), newDate.getMonth(), selectedDate.getDate(), 
+                                                 selectedDate.getHours(), selectedDate.getMinutes(), selectedDate.getSeconds()));
+                        }}
+                        style={styles.monthNavButton}
+                      >
+                        <Ionicons name="chevron-back" size={20} color="#007AFF" />
+                      </TouchableOpacity>
+                      
+                      <Text style={styles.monthTitle}>
+                        {selectedDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                      </Text>
+                      
+                      <TouchableOpacity 
+                        onPress={() => {
+                          const newDate = new Date(selectedDate);
+                          newDate.setMonth(newDate.getMonth() + 1);
+                          setSelectedDate(new Date(newDate.getFullYear(), newDate.getMonth(), selectedDate.getDate(),
+                                                 selectedDate.getHours(), selectedDate.getMinutes(), selectedDate.getSeconds()));
+                        }}
+                        style={styles.monthNavButton}
+                      >
+                        <Ionicons name="chevron-forward" size={20} color="#007AFF" />
+                      </TouchableOpacity>
+                    </View>
+                    
+                    {/* Day Headers */}
+                    <View style={styles.dayHeaders}>
+                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                        <Text key={day} style={styles.dayHeader}>{day}</Text>
+                      ))}
+                    </View>
+                    
+                    {/* Calendar Grid */}
+                    <View style={styles.calendarGrid}>
+                      {calendarDays.map((day, index) => {
+                        const isCurrentMonth = day.getMonth() === currentMonth;
+                        const isToday = day.toDateString() === today.toDateString();
+                        const isSelected = day.toDateString() === selectedDate.toDateString();
+                        const isPast = day < today && !isToday;
+                        
+                        return (
+                          <TouchableOpacity
+                            key={index}
+                            style={[
+                              styles.calendarDay,
+                              isSelected && styles.calendarDaySelected,
+                              isToday && !isSelected && styles.calendarDayToday,
+                              !isCurrentMonth && styles.calendarDayOtherMonth,
+                              isPast && styles.calendarDayPast
+                            ]}
+                            onPress={() => {
+                              if (!isPast) {
+                                const newDate = new Date(day);
+                                newDate.setHours(selectedDate.getHours(), selectedDate.getMinutes(), selectedDate.getSeconds());
+                                setSelectedDate(newDate);
+                              }
+                            }}
+                            disabled={isPast}
+                          >
+                            <Text style={[
+                              styles.calendarDayText,
+                              isSelected && styles.calendarDayTextSelected,
+                              isToday && !isSelected && styles.calendarDayTextToday,
+                              !isCurrentMonth && styles.calendarDayTextOtherMonth,
+                              isPast && styles.calendarDayTextPast
+                            ]}>
+                              {day.getDate()}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </>
+                );
+              })()}
+            </View>
+            
+            {/* Time Options */}
+            <View style={styles.modalTimeOptions}>
+              <Text style={styles.modalTimeLabel}>Deadline Time</Text>
+              <View style={styles.modalTimeButtons}>
+                {[
+                  { id: 'morning', label: 'Morning', time: '9:00 AM', hours: 9 },
+                  { id: 'afternoon', label: 'Afternoon', time: '3:00 PM', hours: 15 },
+                  { id: 'end', label: 'End of Day', time: '11:59 PM', hours: 23 }
+                ].map((timeOption) => {
+                  const isSelectedTime = selectedDate.getHours() === timeOption.hours || 
+                                      (timeOption.id === 'end' && selectedDate.getHours() === 23);
+                  
+                  return (
+                    <TouchableOpacity
+                      key={timeOption.id}
+                      style={[
+                        styles.modalTimeButton,
+                        isSelectedTime && styles.modalTimeButtonSelected
+                      ]}
+                      onPress={() => {
+                        const newDate = new Date(selectedDate);
+                        if (timeOption.id === 'morning') {
+                          newDate.setHours(9, 0, 0, 0);
+                        } else if (timeOption.id === 'afternoon') {
+                          newDate.setHours(15, 0, 0, 0);
+                        } else { // end of day
+                          newDate.setHours(23, 59, 0, 0);
+                        }
+                        setSelectedDate(newDate);
+                      }}
+                    >
+                      <Text style={[
+                        styles.modalTimeButtonText,
+                        isSelectedTime && styles.modalTimeButtonTextSelected
+                      ]}>
+                        {timeOption.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+            
+            <TouchableOpacity 
+              style={styles.modalDoneButton}
+              onPress={() => setShowDatePicker(false)}
+            >
+              <Text style={styles.modalDoneButtonText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Floating Suggestions Container */}
       <Modal
@@ -334,15 +584,18 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   section: {
-    marginBottom: 24,
+    marginBottom: 28,
     backgroundColor: '#fff',
     borderRadius: 16,
-    padding: 16,
+    padding: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
     elevation: 3,
+    position: 'relative',
+    zIndex: 1,
+    overflow: 'visible',
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -438,7 +691,9 @@ const styles = StyleSheet.create({
   },
   addressSection: {
     position: 'relative',
-    zIndex: 2,
+    zIndex: 100,
+    marginBottom: 32, // More space between sections
+    overflow: 'visible',
   },
   loadingContainer: {
     alignItems: 'center',
@@ -473,8 +728,8 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   selectedPaymentMethod: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    backgroundColor: '#f0f7ff',
+    borderColor: '#007AFF',
   },
   paymentMethodInfo: {
     flex: 1,
@@ -657,12 +912,12 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   paymentButton: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    padding: 16,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-    padding: 16,
-    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#e1e5e9',
   },
@@ -674,5 +929,212 @@ const styles = StyleSheet.create({
   notesInput: {
     minHeight: 100,
     textAlignVertical: 'top',
+  },
+  selectedPaymentMethodContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flex: 1,
+  },
+  cardInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  selectedCardText: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#333',
+  },
+  cardExpiry: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
+  },
+  cardExpiryText: {
+    fontSize: 14,
+    color: '#666',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  datePickerModal: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    width: '90%',
+    maxWidth: 400,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  modalCalendar: {
+    marginTop: 20,
+    padding: 10,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
+  },
+  monthHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  monthNavButton: {
+    padding: 5,
+  },
+  monthTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+  },
+  dayHeaders: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginBottom: 10,
+  },
+  dayHeader: {
+    fontSize: 12,
+    color: '#666',
+    fontWeight: '500',
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-around',
+  },
+  calendarDay: {
+    width: '14.28%', // 7 days in a week
+    aspectRatio: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginVertical: 5,
+    borderRadius: 8,
+  },
+  calendarDaySelected: {
+    backgroundColor: '#007AFF',
+    borderColor: '#007AFF',
+    borderWidth: 2,
+  },
+  calendarDayToday: {
+    backgroundColor: '#e0f2fe',
+    borderColor: '#007AFF',
+    borderWidth: 2,
+  },
+  calendarDayOtherMonth: {
+    opacity: 0.5,
+  },
+  calendarDayPast: {
+    opacity: 0.3,
+  },
+  calendarDayText: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '500',
+  },
+  calendarDayTextSelected: {
+    color: '#fff',
+  },
+  calendarDayTextToday: {
+    color: '#007AFF',
+  },
+  calendarDayTextOtherMonth: {
+    color: '#999',
+  },
+  calendarDayTextPast: {
+    color: '#ccc',
+  },
+  modalTimeOptions: {
+    marginTop: 20,
+    padding: 10,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
+  },
+  modalTimeLabel: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 8,
+    fontWeight: '500',
+  },
+  modalTimeButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    flexWrap: 'wrap',
+  },
+  modalTimeButton: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
+    marginVertical: 4,
+    marginHorizontal: 2,
+  },
+  modalTimeButtonSelected: {
+    backgroundColor: '#007AFF',
+    borderColor: '#007AFF',
+  },
+  modalTimeButtonText: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '500',
+  },
+  modalTimeButtonTextSelected: {
+    color: '#fff',
+  },
+  modalDoneButton: {
+    backgroundColor: '#007AFF',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    marginTop: 20,
+    shadowColor: '#007AFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  modalDoneButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  datePickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
+    marginTop: 8,
+  },
+  datePickerContent: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  datePickerText: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#333',
+  },
+  datePickerSubtext: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 2,
   },
 }); 
