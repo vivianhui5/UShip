@@ -7,6 +7,7 @@ import ShippingEstimates from '../components/ShippingEstimates';
 import PaymentMethodsModal from '../components/PaymentMethodsModal';
 import { createOrder } from '../services/orderService';
 import { useAuth } from '../context/AuthContext';
+import { getShippingEstimates, canFetchEstimates } from '../services/shippingService';
 
 export default function RequestScreen({ navigation }) {
   const { customerProfile } = useAuth();
@@ -46,6 +47,40 @@ export default function RequestScreen({ navigation }) {
     const weightMultiplier = formData.weight ? parseFloat(formData.weight) * 0.5 : 0;
     return Math.max(basePrice + weightMultiplier, 25);
   };
+
+  // Fetch shipping estimates when form data changes
+  useEffect(() => {
+    const fetchEstimates = async () => {
+      if (!canFetchEstimates(formData)) {
+        setCarrierEstimates([]);
+        return;
+      }
+
+      setLoadingEstimates(true);
+      try {
+        const estimates = await getShippingEstimates({
+          fromAddress: formData.pickupAddress,
+          toAddress: formData.destinationAddress,
+          parcel: {
+            length: parseFloat(formData.length) || 12,
+            width: parseFloat(formData.width) || 12,
+            height: parseFloat(formData.height) || 6,
+            weight: parseFloat(formData.weight) || 1
+          }
+        });
+        setCarrierEstimates(estimates);
+      } catch (error) {
+        console.error('Error fetching shipping estimates:', error);
+        setCarrierEstimates([]);
+      } finally {
+        setLoadingEstimates(false);
+      }
+    };
+
+    // Debounce the API call to avoid too many requests
+    const timeoutId = setTimeout(fetchEstimates, 1000);
+    return () => clearTimeout(timeoutId);
+  }, [formData.pickupAddress, formData.destinationAddress, formData.weight, formData.length, formData.width, formData.height]);
 
   const handleSubmit = async () => {
     if (!customerProfile) {
