@@ -109,6 +109,8 @@ export const getOrdersByCustomer = async (customerId) => {
         id: doc.id,
         status: data.status,
         customerId: data.customerId,
+        pickupCoords: data.pickupCoords,
+        destinationCoords: data.destinationCoords,
         createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : data.createdAt
       });
       orders.push({

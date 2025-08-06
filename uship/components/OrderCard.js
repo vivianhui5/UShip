@@ -64,7 +64,9 @@ const OrderCard = ({
       <View style={styles.packageInfo}>
         <Text style={styles.packageLabel}>Package:</Text>
         <Text style={styles.dimensionsText}>
-          <Text style={styles.highlightedNumbers}>{order.length}" × {order.width}" × {order.height}" • {order.weight} lbs</Text>
+          <Text style={styles.highlightedNumbers}>
+            {order.packageDimensions?.length || order.length || 0}" × {order.packageDimensions?.width || order.width || 0}" × {order.packageDimensions?.height || order.height || 0}" • {order.packageWeight || order.weight || 0} lbs
+          </Text>
         </Text>
       </View>
 

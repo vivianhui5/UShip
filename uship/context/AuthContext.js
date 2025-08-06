@@ -18,10 +18,27 @@ export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [customerProfile, setCustomerProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
 
   // Login function
-  const login = (email, password) => {
-    return signInWithEmailAndPassword(auth, email, password);
+  const login = async (email, password) => {
+    try {
+      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+      
+      // Check if customer profile exists in Firestore
+      const profile = await getCustomerProfile(user.uid);
+      if (!profile) {
+        // User exists in Firebase Auth but no customer profile - sign them out and throw error
+        await signOut(auth);
+        throw new Error("Account not found. Please sign up to create an account.");
+      }
+      
+      return userCredential;
+    } catch (error) {
+      // Re-throw the error to be handled by LoginScreen
+      throw error;
+    }
   };
 
   // Signup function  
@@ -70,12 +87,17 @@ export const AuthProvider = ({ children }) => {
   // Listen for auth state changes
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
       if (user) {
+        // Set profile loading to prevent flash of ProfileCreationScreen
+        setProfileLoading(true);
+        setCurrentUser(user);
         // Fetch customer profile from Firestore
         await checkCustomerProfile(user);
+        setProfileLoading(false);
       } else {
+        setCurrentUser(null);
         setCustomerProfile(null);
+        setProfileLoading(false);
       }
       setLoading(false);
     });
@@ -86,6 +108,7 @@ export const AuthProvider = ({ children }) => {
   const value = {
     currentUser,
     customerProfile,
+    profileLoading,
     login,
     signup,
     logout,

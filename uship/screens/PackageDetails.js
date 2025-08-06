@@ -120,13 +120,13 @@ export default function PackageDetails({ route, navigation }) {
               <Ionicons name="cube-outline" size={24} color="#666" />
               <Text style={styles.detailLabel}>Dimensions</Text>
               <Text style={styles.detailValue}>
-                {packageData.length}" × {packageData.width}" × {packageData.height}"
+                {packageData.packageDimensions?.length || packageData.length || 0}" × {packageData.packageDimensions?.width || packageData.width || 0}" × {packageData.packageDimensions?.height || packageData.height || 0}"
               </Text>
             </View>
             <View style={styles.detailItem}>
               <Ionicons name="barbell-outline" size={24} color="#666" />
               <Text style={styles.detailLabel}>Weight</Text>
-              <Text style={styles.detailValue}>{packageData.weight} lbs</Text>
+              <Text style={styles.detailValue}>{packageData.packageWeight || packageData.weight || 0} lbs</Text>
             </View>
             <View style={styles.detailItem}>
               <Ionicons name="cash-outline" size={24} color="#666" />

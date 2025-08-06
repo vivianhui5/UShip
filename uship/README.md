@@ -47,7 +47,7 @@ const firebaseConfig = {
 Set up the following security rules in Firestore:
 
 ```javascript
-rules_version = '2';
+_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Users can read/write their own data
@@ -165,4 +165,4 @@ uship/
 
 ## Support
 
-For issues and questions, please create an issue in the repository. 
+For issues and questions, please create an issue in the repository. rules

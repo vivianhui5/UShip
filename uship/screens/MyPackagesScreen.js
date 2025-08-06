@@ -7,6 +7,7 @@ import LiveLocationTracker from '../components/LiveLocationTracker';
 import { getOrdersByCustomer, cancelOrder } from '../services/orderService';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatTime } from '../utils/dateUtils';
+import { getCoordinatesWithCache } from '../utils/distanceUtils';
 
 export default function MyPackagesScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
@@ -30,7 +31,42 @@ export default function MyPackagesScreen({ navigation }) {
 
       console.log('Loading orders for customer:', customerProfile.id);
       const customerOrders = await getOrdersByCustomer(customerProfile.id);
-      setOrders(customerOrders);
+      
+      // Check and fix missing coordinates for existing orders
+      const ordersWithCoords = await Promise.all(
+        customerOrders.map(async (order) => {
+          // If order already has coordinates, return as-is
+          if (order.destinationCoords && order.destinationCoords.lat) {
+            console.log('✅ Order', order.id, 'has coordinates:', order.destinationCoords);
+            return order;
+          }
+          
+          // If no coordinates, try to get them from the address
+          if (order.destinationAddress) {
+            console.log('🌍 Getting coordinates for order', order.id, 'destination:', order.destinationAddress);
+            try {
+              const cache = {};
+              const setCacheCallback = () => {};
+              const coords = await getCoordinatesWithCache(order.destinationAddress, cache, setCacheCallback);
+              
+              if (coords) {
+                console.log('✅ Got coordinates for order', order.id, ':', coords);
+                return {
+                  ...order,
+                  destinationCoords: coords
+                };
+              }
+            } catch (error) {
+              console.warn('⚠️ Could not get coordinates for order', order.id, ':', error);
+            }
+          }
+          
+          console.log('❌ Order', order.id, 'has no coordinates');
+          return order;
+        })
+      );
+      
+      setOrders(ordersWithCoords);
     } catch (error) {
       console.error('Error loading orders:', error);
       Alert.alert('Error', 'Failed to load your packages');
@@ -212,13 +248,13 @@ export default function MyPackagesScreen({ navigation }) {
                   <Ionicons name="cube-outline" size={20} color="#666" />
                   <Text style={styles.expandedLabel}>Dimensions</Text>
                   <Text style={styles.expandedValue}>
-                    {item.length}" × {item.width}" × {item.height}"
+                    {item.packageDimensions?.length || item.length || 0}" × {item.packageDimensions?.width || item.width || 0}" × {item.packageDimensions?.height || item.height || 0}"
                   </Text>
                 </View>
                 <View style={styles.expandedItem}>
                   <Ionicons name="barbell-outline" size={20} color="#666" />
                   <Text style={styles.expandedLabel}>Weight</Text>
-                  <Text style={styles.expandedValue}>{item.weight} lbs</Text>
+                  <Text style={styles.expandedValue}>{item.packageWeight || item.weight || 0} lbs</Text>
                 </View>
               </View>
             </View>

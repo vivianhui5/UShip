@@ -23,7 +23,7 @@ const Tab = createBottomTabNavigator();
 
 // Main App Component that uses Auth Context
 function MainApp() {
-  const { currentUser, customerProfile } = useAuth();
+  const { currentUser, customerProfile, profileLoading } = useAuth();
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   const [showProfileCreation, setShowProfileCreation] = useState(false);
 
@@ -102,15 +102,15 @@ function MainApp() {
   };
 
   // Show auth screens if no user or no customer profile
-  if (!currentUser || !customerProfile) {
+  if (!currentUser || (!customerProfile && !profileLoading)) {
     return (
       <StripeProvider
         publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
         urlScheme="uship"
       >
         <NavigationContainer>
-          {currentUser && !customerProfile ? (
-            // User is authenticated but no customer profile - show profile creation
+          {currentUser && !customerProfile && !profileLoading ? (
+            // User is authenticated but no customer profile and not loading - show profile creation
             <ProfileCreationScreen />
           ) : showProfileCreation ? (
             // User wants to sign up - show profile creation
@@ -121,6 +121,16 @@ function MainApp() {
           )}
         </NavigationContainer>
       </StripeProvider>
+    );
+  }
+
+  // Show loading while profile is being checked
+  if (profileLoading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f5f5' }}>
+        <ActivityIndicator size="large" color="#007AFF" />
+        <Text style={{ marginTop: 10, color: '#666' }}>Loading...</Text>
+      </View>
     );
   }
 

@@ -263,11 +263,51 @@ export const calculateDistance = (lat1, lon1, lat2, lon2) => {
   return distance;
 };
 
-export const getEstimatedArrivalTime = (driverLocation, destinationCoords, averageSpeed = 50) => {
+export const getEstimatedArrivalTime = async (driverLocation, destinationCoords) => {
   if (!driverLocation || !destinationCoords) {
     return null;
   }
   
+  try {
+    // Use Google Maps Distance Matrix API for real driving time
+    const { getDrivingDistanceAndTime } = await import('../utils/distanceUtils');
+    
+    const origin = {
+      lat: driverLocation.latitude,
+      lon: driverLocation.longitude
+    };
+    
+    const destination = {
+      lat: destinationCoords.latitude,
+      lon: destinationCoords.longitude
+    };
+    
+    console.log('🗺️ Getting real driving time from Google Maps...', { origin, destination });
+    
+    const cache = {};
+    const setCacheCallback = () => {}; // No-op for simple usage
+    
+    const routeInfo = await getDrivingDistanceAndTime(origin, destination, cache, setCacheCallback);
+    
+    if (routeInfo && routeInfo.duration) {
+      const eta = new Date();
+      eta.setMinutes(eta.getMinutes() + routeInfo.duration);
+      
+      const result = {
+        distance: routeInfo.distance, // Distance in miles from Google Maps
+        estimatedMinutes: Math.round(routeInfo.duration), // Duration in minutes from Google Maps
+        estimatedArrival: eta,
+        isRealRoute: true // Flag to indicate this is real driving data
+      };
+      
+      console.log('✅ Real driving ETA calculated:', result);
+      return result;
+    }
+  } catch (error) {
+    console.warn('⚠️ Google Maps API failed, falling back to straight-line calculation:', error);
+  }
+  
+  // Fallback to straight-line calculation if Google Maps fails
   const distance = calculateDistance(
     driverLocation.latitude,
     driverLocation.longitude,
@@ -275,18 +315,21 @@ export const getEstimatedArrivalTime = (driverLocation, destinationCoords, avera
     destinationCoords.longitude
   );
   
-  // Calculate ETA based on distance and average speed (km/h)
-  const timeInHours = distance / averageSpeed;
+  // Use more realistic city driving speed (25 mph average including stops)
+  const averageSpeedKmh = 40; // 25 mph = ~40 km/h
+  const timeInHours = distance / averageSpeedKmh;
   const timeInMinutes = Math.round(timeInHours * 60);
   
   const eta = new Date();
   eta.setMinutes(eta.getMinutes() + timeInMinutes);
   
   const result = {
-    distance: distance,
+    distance: distance * 0.621371, // Convert km to miles for consistency
     estimatedMinutes: timeInMinutes,
-    estimatedArrival: eta
+    estimatedArrival: eta,
+    isRealRoute: false // Flag to indicate this is estimated
   };
   
+  console.log('📏 Fallback ETA calculated:', result);
   return result;
 }; 

@@ -8,6 +8,7 @@ import PaymentMethodsModal from '../components/PaymentMethodsModal';
 import { createOrder } from '../services/orderService';
 import { useAuth } from '../context/AuthContext';
 import { getShippingEstimates, canFetchEstimates } from '../services/shippingService';
+import { getCoordinatesWithCache } from '../utils/distanceUtils';
 
 export default function RequestScreen({ navigation }) {
   const { customerProfile } = useAuth();
@@ -97,12 +98,35 @@ export default function RequestScreen({ navigation }) {
       setLoading(true);
       console.log('Creating order with customer:', customerProfile.id);
 
+      // Get coordinates for pickup and destination addresses
+      let pickupCoords = null;
+      let destinationCoords = null;
+      
+      try {
+        const cache = {};
+        const setCacheCallback = () => {}; // No-op for simple usage
+        
+        console.log('🌍 Getting coordinates for addresses...');
+        [pickupCoords, destinationCoords] = await Promise.all([
+          getCoordinatesWithCache(formData.pickupAddress, cache, setCacheCallback),
+          getCoordinatesWithCache(formData.destinationAddress, cache, setCacheCallback)
+        ]);
+        
+        console.log('📍 Pickup coordinates:', pickupCoords);
+        console.log('📍 Destination coordinates:', destinationCoords);
+      } catch (coordError) {
+        console.warn('⚠️ Could not get coordinates for addresses:', coordError);
+        // Continue without coordinates - they're not essential for order creation
+      }
+
       const orderData = {
         customerId: customerProfile.id,
         customerName: customerProfile.username,
         customerEmail: customerProfile.email,
         pickupAddress: formData.pickupAddress,
         destinationAddress: formData.destinationAddress,
+        pickupCoords: pickupCoords,
+        destinationCoords: destinationCoords,
         deadline: selectedDate.toISOString(),
         packageType: 'general',
         packageWeight: formData.weight ? parseFloat(formData.weight) : 0,

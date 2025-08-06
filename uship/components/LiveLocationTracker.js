@@ -6,6 +6,8 @@ import { subscribeToDriverLocation, getEstimatedArrivalTime, calculateDistance }
 import { onSnapshot } from 'firebase/firestore';
 
 export default function LiveLocationTracker({ orderId, destinationCoords, onClose, compact = false, isPaused = false }) {
+  // Debug: Log what destinationCoords we received
+  console.log('🎯 LiveLocationTracker received destinationCoords:', JSON.stringify(destinationCoords, null, 2));
   const [driverLocation, setDriverLocation] = useState(null);
   const [lastUpdate, setLastUpdate] = useState(null);
   const [eta, setEta] = useState(null);
@@ -21,7 +23,7 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
     console.log('Starting location tracking for order:', orderId);
     
     // Subscribe to driver location updates
-    const unsubscribe = subscribeToDriverLocation(orderId, (location, paused = false) => {
+    const unsubscribe = subscribeToDriverLocation(orderId, async (location, paused = false) => {
       if (location) {
         setDriverLocation(location);
         setLastUpdate(location.timestamp ? new Date(location.timestamp) : new Date());
@@ -35,9 +37,16 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
             longitude: destinationCoords.longitude || destinationCoords.lon
           };
           
-          const etaInfo = getEstimatedArrivalTime(location, normalizedDestination);
+          console.log('🧭 Calculating ETA with coordinates:', {
+            driver: location,
+            destination: normalizedDestination
+          });
+          
+          const etaInfo = await getEstimatedArrivalTime(location, normalizedDestination);
+          console.log('⏰ ETA calculated:', etaInfo);
           setEta(etaInfo);
         } else {
+          console.log('⚠️ No destination coordinates available for ETA calculation:', destinationCoords);
           setEta(null);
         }
       }
@@ -50,11 +59,15 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   }, [orderId, destinationCoords]);
 
   const formatETA = (minutes) => {
+    if (!minutes || isNaN(minutes) || minutes <= 0) {
+      return 'Calculating...';
+    }
+    
     if (minutes < 60) {
-      return `${minutes} minutes`;
+      return `${Math.round(minutes)} minutes`;
     } else {
       const hours = Math.floor(minutes / 60);
-      const remainingMinutes = minutes % 60;
+      const remainingMinutes = Math.round(minutes % 60);
       if (remainingMinutes === 0) {
         return `${hours} hour${hours > 1 ? 's' : ''}`;
       } else {
@@ -197,33 +210,7 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
             </MapView>
           </View>
 
-          <View style={styles.coordinatesContainer}>
-            <Text style={styles.coordinatesLabel}>Driver Location:</Text>
-            <View style={styles.coordinatesGrid}>
-              <View style={styles.coordinateRow}>
-                <Text style={styles.coordinateLabel}>Latitude:</Text>
-                <Text style={styles.coordinateValue}>
-                  {driverLocation.latitude.toFixed(8)}°
-                </Text>
-              </View>
-              <View style={styles.coordinateRow}>
-                <Text style={styles.coordinateLabel}>Longitude:</Text>
-                <Text style={styles.coordinateValue}>
-                  {driverLocation.longitude.toFixed(8)}°
-                </Text>
-              </View>
-            </View>
-            {driverLocation.accuracy && (
-              <Text style={styles.accuracyText}>
-                Accuracy: ±{Math.round(driverLocation.accuracy)}m
-              </Text>
-            )}
-            {driverLocation.heading !== undefined && (
-              <Text style={styles.headingText}>
-                Heading: {Math.round(driverLocation.heading)}°
-              </Text>
-            )}
-          </View>
+         
 
           {driverLocation.speed && driverLocation.speed > 0 && (
             <View style={styles.speedContainer}>
@@ -236,15 +223,12 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
         </Pressable>
       )}
 
-      {eta && (
+              {eta && eta.estimatedMinutes && eta.distance && (
         <View style={styles.etaContainer}>
           <Ionicons name="time-outline" size={20} color="#FF9500" />
           <View style={styles.etaInfo}>
             <Text style={styles.etaText} numberOfLines={2}>
               Estimated arrival: {formatETA(eta.estimatedMinutes)}
-            </Text>
-            <Text style={styles.distanceText}>
-              Distance: {eta.distance.toFixed(1)} km
             </Text>
           </View>
         </View>
