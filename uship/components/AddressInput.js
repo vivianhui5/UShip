@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { GOOGLE_PLACES_API_KEY } from '../config/keys';
 
 export default function AddressInput({ 
   label,
@@ -30,7 +29,7 @@ export default function AddressInput({
       const response = await fetch(
         `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(
           text
-        )}&key=${GOOGLE_PLACES_API_KEY}`
+        )}&key=${"AIzaSyDZOSWQ-hiIccwcqywwBoBXw7NOEr5CPHo"}`
       );
       const data = await response.json();
       
@@ -47,7 +46,7 @@ export default function AddressInput({
   const handleSelectAddress = async (placeId) => {
     try {
       const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&key=${GOOGLE_PLACES_API_KEY}`
+        `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&key=${"AIzaSyDZOSWQ-hiIccwcqywwBoBXw7NOEr5CPHo"}`
       );
       const data = await response.json();
       

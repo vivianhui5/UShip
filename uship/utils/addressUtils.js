@@ -1,5 +1,5 @@
 // Google Places API key
-const GOOGLE_PLACES_API_KEY = 'REDACTED';
+const GOOGLE_PLACES_API_KEY = 'AIzaSyDZOSWQ-hiIccwcqywwBoBXw7NOEr5CPHo';
 
 /**
  * Search for address suggestions using Google Places API
