@@ -13,7 +13,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { createStripeCustomer } from '../services/stripeService';
+import { createStripeCustomer } from '../services/paymentServiceNew';
 
 const ProfileCreationScreen = ({ onBackToLogin }) => {
   const { signup, refreshProfile, currentUser } = useAuth();

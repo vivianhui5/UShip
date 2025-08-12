@@ -1,9 +1,14 @@
 import { db } from '../config/firebase';
 import { doc, setDoc, getDoc, updateDoc, collection, query, where, getDocs } from 'firebase/firestore';
 
-// Stripe configuration
-const STRIPE_PUBLISHABLE_KEY = 'pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0'; // Replace with your actual publishable key
-const STRIPE_SECRET_KEY = 'REDACTED'; // Replace with your actual secret key
+// ⚠️ LEGACY PAYMENT SERVICE - DEPRECATED
+// This service is kept for fallback purposes only
+// Production uses Firebase Functions for secure API calls
+
+// Stripe configuration - SECRET KEY REMOVED FOR SECURITY
+const STRIPE_PUBLISHABLE_KEY = 'pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0';
+// SECRET KEY REMOVED - Now handled securely in Firebase Functions backend
+// const STRIPE_SECRET_KEY = 'REMOVED_FOR_SECURITY';
 
 // Helper function to make Stripe API calls
 const stripeAPICall = async (endpoint, method = 'POST', data = {}) => {
@@ -18,7 +23,7 @@ const stripeAPICall = async (endpoint, method = 'POST', data = {}) => {
   const options = {
     method,
     headers: {
-      'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+      'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
       'Content-Type': 'application/x-www-form-urlencoded',
     },
   };
@@ -41,7 +46,7 @@ const stripeAPICall = async (endpoint, method = 'POST', data = {}) => {
   console.log('🔵 Request options:', {
     method: options.method,
     headers: {
-      'Authorization': `Bearer sk_test_...${STRIPE_SECRET_KEY.slice(-10)}`,
+      'Authorization': 'Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY',
       'Content-Type': options.headers['Content-Type']
     },
     bodyLength: options.body ? options.body.length : 0
@@ -231,7 +236,7 @@ const mockStripeAPI = {
  */
 export const setupCompletePaymentAccount = async (userId, userInfo) => {
   try {
-    console.log('Setting up complete payment account for user:', userId);
+    console.log('Setting up complete payment account for user: [REDACTED]');
     
     const userRef = doc(db, 'users', userId);
     const userDoc = await getDoc(userRef);
@@ -276,8 +281,8 @@ export const setupCompletePaymentAccount = async (userId, userInfo) => {
  */
 export const createConnectAccount = async (userId, userInfo) => {
   try {
-    console.log('🔵 STARTING Connect account creation for user:', userId);
-    console.log('🔵 User info provided:', { email: userInfo.email, username: userInfo.username });
+    console.log('🔵 STARTING Connect account creation for user: [REDACTED]');
+    console.log('🔵 User info provided: [REDACTED]');
     
     // Check if user already has a Connect account
     const userRef = doc(db, 'users', userId);
@@ -288,7 +293,7 @@ export const createConnectAccount = async (userId, userInfo) => {
       return userDoc.data().stripeConnectAccountId;
     }
     
-    console.log('🔵 Creating REAL Stripe Connect account for user:', userId);
+    console.log('🔵 Creating REAL Stripe Connect account for user: [REDACTED]');
     console.log('🔵 Stripe API endpoint: accounts');
     console.log('🔵 Account data being sent:', {
       type: 'express',
@@ -384,7 +389,7 @@ export const createConnectAccount = async (userId, userInfo) => {
  */
 export const createConnectOnboardingLink = async (userId, userInfo) => {
   try {
-    console.log('🔵 Starting onboarding link creation for user:', userId);
+    console.log('🔵 Starting onboarding link creation for user: [REDACTED]');
     
     // Get or create Connect account
     const accountId = await createConnectAccount(userId, userInfo);
@@ -685,7 +690,7 @@ export const transferToDriver = async (driverUserId, amount, orderId, metadata =
  */
 export const createOrGetStripeCustomer = async (userId, userInfo) => {
   try {
-    console.log('Creating/getting Stripe customer for user:', userId);
+    console.log('Creating/getting Stripe customer for user: [REDACTED]');
     
     // Check if user already has a Stripe customer ID in Firebase
     const userRef = doc(db, 'users', userId);
@@ -738,7 +743,7 @@ export const createOrGetStripeCustomer = async (userId, userInfo) => {
  */
 export const createSetupIntent = async (userId, userInfo) => {
   try {
-    console.log('Creating setup intent for user:', userId);
+    console.log('Creating setup intent for user: [REDACTED]');
     
     // Ensure the user has a complete payment account setup
     const accountInfo = await setupCompletePaymentAccount(userId, userInfo);
@@ -886,7 +891,7 @@ export const clearUserPaymentData = async (userId) => {
       paymentAccountSetupComplete: null,
       updatedAt: new Date()
     });
-    console.log('Cleared payment data for user:', userId);
+    console.log('Cleared payment data for user: [REDACTED]');
     return true;
   } catch (error) {
     console.error('Error clearing payment data:', error);
@@ -920,7 +925,7 @@ export const hasCompletePaymentSetup = async (userId) => {
 export const testStripeConnection = async () => {
   try {
     console.log('🔵 TESTING Stripe API connection...');
-    console.log('🔵 Using secret key ending in:', STRIPE_SECRET_KEY.slice(-10));
+    console.log('🔵 Using secret key: [REDACTED]');
     
     // Try a simple API call to test connection
     const result = await stripeAPICall('balance', 'GET');
@@ -1014,7 +1019,7 @@ export const diagnoseStripeConnectIssues = async (userId, userInfo) => {
     } catch (error) {
       results.steps.push(`❌ Stripe API connection: FAILED - ${error.message}`);
       results.issues.push('Stripe API credentials are invalid or network issue');
-      results.recommendations.push('Check STRIPE_SECRET_KEY in paymentService.js');
+      results.recommendations.push('Check Stripe configuration in Firebase Functions');
       results.recommendations.push('Verify internet connection');
       console.error('❌ Stripe API connection failed:', error.message);
       return results; // Exit early if basic connection fails

@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "uship",
-    "slug": "uship",
+    "name": "BoxRides",
+    "slug": "boxrides",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -15,16 +15,16 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "UShip needs location access to provide live delivery tracking to customers.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "UShip needs location access to provide live delivery tracking to customers even when the app is in the background.",
-        "NSLocationAlwaysUsageDescription": "UShip needs location access to provide live delivery tracking to customers even when the app is in the background.",
+        "NSLocationWhenInUseUsageDescription": "BoxRides needs location access to provide live delivery tracking to customers.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "BoxRides needs location access to provide live delivery tracking to customers even when the app is in the background.",
+        "NSLocationAlwaysUsageDescription": "BoxRides needs location access to provide live delivery tracking to customers even when the app is in the background.",
         "UIBackgroundModes": [
           "location"
         ]
       },
-      "bundleIdentifier": "com.vivianhui.uship",
+      "bundleIdentifier": "com.vivianhui.boxrides",
       "config": {
-        "googleMapsApiKey": "REDACTED"
+        "googleMapsApiKey": "REMOVED_FOR_SECURITY_USE_FIREBASE_FUNCTIONS"
       }
     },
     "android": {
@@ -44,7 +44,7 @@
       ],
       "config": {
         "googleMaps": {
-          "apiKey": "AIzaSyDZOSWQ-hiIccwcqywwBoBXw7NOEr5CPHo"
+          "apiKey": "REMOVED_FOR_SECURITY_USE_FIREBASE_FUNCTIONS"
         }
       }
     },
@@ -56,19 +56,14 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow UShip to use your location to provide live delivery tracking to customers.",
-          "locationAlwaysPermission": "Allow UShip to use your location to provide live delivery tracking to customers.",
-          "locationWhenInUsePermission": "Allow UShip to use your location to provide live delivery tracking to customers.",
+          "locationAlwaysAndWhenInUsePermission": "Allow BoxRides to use your location to provide live delivery tracking to customers.",
+          "locationAlwaysPermission": "Allow BoxRides to use your location to provide live delivery tracking to customers.",
+          "locationWhenInUsePermission": "Allow BoxRides to use your location to provide live delivery tracking to customers.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true
         }
       ],
       "expo-task-manager"
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "5956b489-c39f-496d-b167-4f1b76b8e71c"
-      }
-    }
+    ]
   }
 }

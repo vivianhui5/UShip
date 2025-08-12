@@ -5,10 +5,10 @@ import ScreenHeader from '../components/ScreenHeader';
 import AddressInput from '../components/AddressInput';
 import ShippingEstimates from '../components/ShippingEstimates';
 import PaymentMethodsModal from '../components/PaymentMethodsModal';
-import { createOrder } from '../services/orderService';
+import { createOrder } from '../services/orderServiceNew';
 import { useAuth } from '../context/AuthContext';
-import { getShippingEstimates, canFetchEstimates } from '../services/shippingService';
-import { getCoordinatesWithCache } from '../utils/distanceUtils';
+import { getShippingEstimates, canFetchEstimates } from '../services/shippingServiceNew';
+import { getCoordinatesWithCache } from '../utils/distanceUtilsNew';
 
 export default function RequestScreen({ navigation }) {
   const { customerProfile } = useAuth();

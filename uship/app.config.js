@@ -2,8 +2,8 @@ import 'dotenv/config';
 
 export default {
   expo: {
-    name: "uship",
-    slug: "uship", 
+    name: "BoxRides",
+    slug: "boxrides", 
     version: "1.0.0",
     orientation: "portrait",
     icon: "./assets/icon.png",
@@ -17,16 +17,16 @@ export default {
     ios: {
       supportsTablet: true,
       infoPlist: {
-        NSLocationWhenInUseUsageDescription: "UShip needs location access to provide live delivery tracking to customers.",
-        NSLocationAlwaysAndWhenInUseUsageDescription: "UShip needs location access to provide live delivery tracking to customers even when the app is in the background.",
-        NSLocationAlwaysUsageDescription: "UShip needs location access to provide live delivery tracking to customers even when the app is in the background.",
+        NSLocationWhenInUseUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers.",
+        NSLocationAlwaysAndWhenInUseUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers even when the app is in the background.",
+        NSLocationAlwaysUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers even when the app is in the background.",
         UIBackgroundModes: [
           "location"
         ]
       },
-      bundleIdentifier: "com.vivianhui.uship",
+      bundleIdentifier: "com.vivianhui.boxrides",
       config: {
-        googleMapsApiKey: process.env.GOOGLE_PLACES_API_KEY
+        // googleMapsApiKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions
       }
     },
     android: {
@@ -46,7 +46,7 @@ export default {
       ],
       config: {
         googleMaps: {
-          apiKey: process.env.GOOGLE_PLACES_API_KEY
+          // apiKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions
         }
       }
     },
@@ -58,9 +58,9 @@ export default {
       [
         "expo-location",
         {
-          locationAlwaysAndWhenInUsePermission: "Allow UShip to use your location to provide live delivery tracking to customers.",
-          locationAlwaysPermission: "Allow UShip to use your location to provide live delivery tracking to customers.",
-          locationWhenInUsePermission: "Allow UShip to use your location to provide live delivery tracking to customers.",
+          locationAlwaysAndWhenInUsePermission: "Allow BoxRides to use your location to provide live delivery tracking to customers.",
+          locationAlwaysPermission: "Allow BoxRides to use your location to provide live delivery tracking to customers.",
+          locationWhenInUsePermission: "Allow BoxRides to use your location to provide live delivery tracking to customers.",
           isIosBackgroundLocationEnabled: true,
           isAndroidBackgroundLocationEnabled: true
         }
@@ -72,9 +72,9 @@ export default {
         projectId: "5956b489-c39f-496d-b167-4f1b76b8e71c"
       },
       // Expose environment variables to the app
-      googlePlacesApiKey: process.env.GOOGLE_PLACES_API_KEY,
+      // googlePlacesApiKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions
       stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
-      stripeSecretKey: process.env.STRIPE_SECRET_KEY,
+      // stripeSecretKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions
     }
   }
 };

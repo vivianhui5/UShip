@@ -106,7 +106,7 @@ function MainApp() {
     return (
       <StripeProvider
         publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
-        urlScheme="uship"
+        urlScheme="boxrides"
       >
         <NavigationContainer>
           {currentUser && !customerProfile && !profileLoading ? (
@@ -140,7 +140,7 @@ function MainApp() {
       <StatusBar barStyle="dark-content" backgroundColor="#fff" />
       <StripeProvider
         publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
-        urlScheme="uship"
+        urlScheme="boxrides"
       >
         <NavigationContainer>
           <Tab.Navigator

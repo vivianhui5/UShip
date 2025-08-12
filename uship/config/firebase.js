@@ -4,6 +4,7 @@ import { getFirestore } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 
 const firebaseConfig = {
+  // Firebase config API key (safe to expose - it's a public identifier)
   apiKey: "AIzaSyDZOSWQ-hiIccwcqywwBoBXw7NOEr5CPHo",
   authDomain: "uship-4a210.firebaseapp.com",
   projectId: "uship-4a210",

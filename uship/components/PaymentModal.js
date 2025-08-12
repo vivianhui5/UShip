@@ -9,7 +9,7 @@ import {
   Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { createPaymentIntent, confirmPayment } from '../services/stripeService';
+import { createPaymentIntent, confirmPayment } from '../services/paymentServiceNew';
 
 export default function PaymentModal({ visible, onClose, amount, customerId, orderId, onSuccess }) {
   const [processing, setProcessing] = useState(false);

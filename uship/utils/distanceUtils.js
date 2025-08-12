@@ -1,5 +1,11 @@
 import { searchAddresses } from './addressUtils';
-import { GOOGLE_PLACES_API_KEY } from '../config/keys';
+
+// ⚠️ LEGACY DISTANCE UTILS - DEPRECATED
+// This service is kept for fallback purposes only
+// Production uses Firebase Functions for secure API calls
+
+// Google Places API key REMOVED FOR SECURITY
+// const GOOGLE_PLACES_API_KEY = 'REMOVED_FOR_SECURITY_USE_FIREBASE_FUNCTIONS';
 
 /**
  * Calculate distance between two points using Haversine formula (fallback)
@@ -38,10 +44,10 @@ export const getDrivingDistanceAndTime = async (origin, destination, cache, setC
   }
   
   try {
-    const url = `https://maps.googleapis.com/maps/api/distancematrix/json?units=imperial&origins=${origin.lat},${origin.lon}&destinations=${destination.lat},${destination.lon}&key=${GOOGLE_PLACES_API_KEY}`;
-    
-    const response = await fetch(url);
-    const data = await response.json();
+    // ⚠️ LEGACY SERVICE - API key removed for security
+    // This function will now fall back to Haversine calculation
+    console.warn('⚠️ Google Maps API key not available, using fallback calculation');
+    throw new Error('Google Maps API not available - using fallback');
     
     if (data.status === 'OK' && data.rows && data.rows[0] && data.rows[0].elements && data.rows[0].elements[0]) {
       const element = data.rows[0].elements[0];

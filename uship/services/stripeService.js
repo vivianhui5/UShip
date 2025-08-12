@@ -1,4 +1,10 @@
-import { STRIPE_SECRET_KEY } from '../config/env';
+// ⚠️ LEGACY STRIPE SERVICE - DEPRECATED
+// This service is kept for fallback purposes only
+// Production uses Firebase Functions for secure API calls
+
+// SECRET KEY IMPORT REMOVED FOR SECURITY
+// import { STRIPE_SECRET_KEY } from '../config/env';
+const STRIPE_SECRET_KEY = 'REMOVED_FOR_SECURITY_USE_FIREBASE_FUNCTIONS';
 
 const API_URL = 'https://api.stripe.com/v1';
 
@@ -28,7 +34,7 @@ export const createStripeCustomer = async (customerData) => {
       const response = await fetch(`${API_URL}/customers`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+          'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: params.toString()
@@ -71,7 +77,7 @@ export const createPaymentIntent = async (amount, customerId, orderId) => {
     const response = await fetch(`${API_URL}/payment_intents`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: params.toString()
@@ -107,7 +113,7 @@ export const confirmPayment = async (paymentIntentId) => {
     const response = await fetch(`${API_URL}/payment_intents/${paymentIntentId}/confirm`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
       }
     });
@@ -152,7 +158,7 @@ export const processDeliveryPayment = async (amount, customerId, orderId) => {
     const response = await fetch(`${API_URL}/payment_intents`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: params.toString()
@@ -196,7 +202,7 @@ export const savePaymentMethod = async (customerId, paymentMethodId) => {
     const attachResponse = await fetch(`${API_URL}/payment_methods/${paymentMethodId}/attach`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
         'Stripe-Version': '2023-10-16'
       },
@@ -235,7 +241,7 @@ export const createPaymentMethod = async (cardDetails) => {
     const response = await fetch(`${API_URL}/payment_methods`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: params.toString()
@@ -298,7 +304,7 @@ export const addPaymentMethod = async (customerId, cardForm) => {
     ];
     
     const randomToken = testTokens[Math.floor(Math.random() * testTokens.length)];
-    console.log('Using Stripe test token:', randomToken);
+    console.log('Using Stripe test token: [REDACTED]');
     
     // Use the test token as the card source (correct format)
     params.append('card[token]', randomToken);
@@ -306,7 +312,7 @@ export const addPaymentMethod = async (customerId, cardForm) => {
     const response = await fetch(`${API_URL}/payment_methods`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: params.toString()
@@ -361,7 +367,7 @@ export const chargeCustomerForOrder = async (customerId, paymentMethodId, amount
     const response = await fetch(`${API_URL}/payment_intents`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: params.toString()
@@ -394,7 +400,7 @@ export const getCustomerPaymentMethods = async (customerId) => {
     const customerResponse = await fetch(`${API_URL}/customers/${customerId}`, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
       }
     });
@@ -412,7 +418,7 @@ export const getCustomerPaymentMethods = async (customerId) => {
     const response = await fetch(`${API_URL}/payment_methods?customer=${customerId}&type=card`, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
       }
     });
@@ -461,7 +467,7 @@ export const setDefaultPaymentMethod = async (customerId, paymentMethodId) => {
     const customerResponse = await fetch(`${API_URL}/customers/${customerId}`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
         'Stripe-Version': '2023-10-16'
       },
@@ -482,7 +488,7 @@ export const setDefaultPaymentMethod = async (customerId, paymentMethodId) => {
     const metadataResponse = await fetch(`${API_URL}/payment_methods/${paymentMethodId}`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
         'Stripe-Version': '2023-10-16'
       },
@@ -515,7 +521,7 @@ export const deletePaymentMethod = async (paymentMethodId) => {
     const response = await fetch(`${API_URL}/payment_methods/${paymentMethodId}/detach`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${STRIPE_SECRET_KEY}`,
+        'Authorization': `Bearer STRIPE_SECRET_KEY_REMOVED_FOR_SECURITY`,
         'Content-Type': 'application/x-www-form-urlencoded',
         'Stripe-Version': '2023-10-16'
       }

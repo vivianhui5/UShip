@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>uship</string>
+    <string>BoxRides</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -25,13 +25,13 @@
       <dict>
         <key>CFBundleURLSchemes</key>
         <array>
-          <string>com.vivianhui.uship</string>
+          <string>com.vivianhui.boxrides</string>
         </array>
       </dict>
       <dict>
         <key>CFBundleURLSchemes</key>
         <array>
-          <string>exp+uship</string>
+          <string>exp+boxrides</string>
         </array>
       </dict>
     </array>
@@ -53,11 +53,11 @@
       </dict>
     </dict>
     <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-    <string>Allow UShip to use your location to provide live delivery tracking to customers.</string>
+    <string>Allow BoxRides to use your location to provide live delivery tracking to customers.</string>
     <key>NSLocationAlwaysUsageDescription</key>
-    <string>Allow UShip to use your location to provide live delivery tracking to customers.</string>
+    <string>Allow BoxRides to use your location to provide live delivery tracking to customers.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>Allow UShip to use your location to provide live delivery tracking to customers.</string>
+    <string>Allow BoxRides to use your location to provide live delivery tracking to customers.</string>
     <key>UIBackgroundModes</key>
     <array>
       <string>location</string>

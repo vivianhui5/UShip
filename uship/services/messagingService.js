@@ -17,7 +17,7 @@ import {
  */
 export const getUserConversations = async (userId) => {
   try {
-    console.log('Fetching conversations for customer:', userId);
+    console.log('Fetching conversations for customer: [REDACTED]');
     const conversationsRef = collection(db, 'conversations');
     
     // Query conversations where user is either participant1 or participant2
@@ -196,7 +196,7 @@ export const getMessages = async (orderId) => {
  */
 export const markMessagesAsRead = async (orderId, userId) => {
   try {
-    console.log('📖 Marking messages as read for order:', orderId, 'user:', userId);
+    console.log('📖 Marking messages as read for order: [REDACTED], user: [REDACTED]');
     const messagesRef = collection(db, 'messages');
     const q = query(
       messagesRef,
@@ -495,7 +495,7 @@ export const markConversationAsRead = async (conversationId, userId) => {
     });
 
     await Promise.all(updatePromises);
-    console.log(`Marked ${updatePromises.length} messages as read for user ${userId} in conversation ${conversationId}`);
+    console.log(`Marked ${updatePromises.length} messages as read for user [REDACTED] in conversation [REDACTED]`);
   } catch (error) {
     console.error('Error marking conversation as read:', error);
     throw error;

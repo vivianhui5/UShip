@@ -11,7 +11,7 @@ import {
   getDoc
 } from 'firebase/firestore';
 import { transferToDriver } from './paymentService';
-import { chargeCustomerForOrder } from './stripeService';
+import { chargeCustomerForOrder } from './paymentServiceNew';
 
 /**
  * Get all orders
@@ -44,7 +44,7 @@ export const getAllOrders = async () => {
  */
 export const getUserOrders = async (userId) => {
   try {
-    console.log('🔍 Getting orders for user:', userId);
+    console.log('🔍 Getting orders for user: [REDACTED]');
     const ordersRef = collection(db, 'orders');
     const q = query(
       ordersRef, 

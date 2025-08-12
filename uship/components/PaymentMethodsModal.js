@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getCustomerPaymentMethods } from '../services/stripeService';
+import { getCustomerPaymentMethods } from '../services/paymentServiceNew';
 
 const PaymentMethodsModal = ({ visible, onClose, customerId, onSelectPaymentMethod }) => {
   const [paymentMethods, setPaymentMethods] = useState([]);

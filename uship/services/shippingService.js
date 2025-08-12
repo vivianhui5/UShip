@@ -1,4 +1,6 @@
-const SHIPPO_TOKEN = 'REDACTED'; // Replace with your new token from Shippo dashboard
+// ⚠️ DEPRECATED: This file is a legacy fallback service
+// SHIPPO TOKEN REMOVED FOR SECURITY - Now handled in Firebase Functions
+const SHIPPO_TOKEN = 'SHIPPO_TOKEN_REMOVED_FOR_SECURITY';
 
 
 

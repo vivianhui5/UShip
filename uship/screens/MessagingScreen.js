@@ -86,7 +86,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
       console.log('📱 Loading conversations for customer:', customerProfile.id);
       const userConversations = await getUserConversations(customerProfile.id);
-      console.log('📱 Found conversations:', userConversations.length, userConversations);
+      console.log('📱 Found conversations:', userConversations.length);
       setConversations(userConversations);
       setLoading(false);
     } catch (error) {

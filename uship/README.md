@@ -1,4 +1,4 @@
-# UShip - Delivery Coordination App
+# BoxRides - Delivery Coordination App
 
 A React Native Expo app for coordinating package pickups and deliveries with Firebase backend.
 

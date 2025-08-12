@@ -4,10 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
 import OrderCard from '../components/OrderCard';
 import LiveLocationTracker from '../components/LiveLocationTracker';
-import { getOrdersByCustomer, cancelOrder } from '../services/orderService';
+import { getUserOrders as getOrdersByCustomer, cancelOrder } from '../services/orderServiceNew';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatTime } from '../utils/dateUtils';
-import { getCoordinatesWithCache } from '../utils/distanceUtils';
+import { getCoordinatesWithCache } from '../utils/distanceUtilsNew';
 
 export default function MyPackagesScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
@@ -262,11 +262,45 @@ export default function MyPackagesScreen({ navigation }) {
             {isOnTheWay && (
               <View style={styles.expandedSection}>
                 <Text style={styles.expandedSectionTitle}>Live Tracking</Text>
-                <LiveLocationTracker
-                  orderId={item.id}
-                  destinationCoords={item.destinationCoords}
-                  compact={true}
-                />
+                {(() => {
+                  console.log('🎯 Checking destinationCoords for order', item.id, ':', JSON.stringify(item.destinationCoords, null, 2));
+                  
+                  if (!item.destinationCoords) {
+                    console.log('❌ No destinationCoords at all');
+                    return (
+                      <View style={styles.noTrackingContainer}>
+                        <Ionicons name="location-outline" size={24} color="#666" />
+                        <Text style={styles.noTrackingText}>
+                          Location tracking unavailable - destination coordinates not found
+                        </Text>
+                      </View>
+                    );
+                  }
+                  
+                  const hasValidLat = item.destinationCoords.latitude || item.destinationCoords.lat;
+                  const hasValidLon = item.destinationCoords.longitude || item.destinationCoords.lon;
+                  
+                  if (!hasValidLat || !hasValidLon) {
+                    console.log('❌ Invalid coordinates - lat:', hasValidLat, 'lon:', hasValidLon);
+                    return (
+                      <View style={styles.noTrackingContainer}>
+                        <Ionicons name="location-outline" size={24} color="#666" />
+                        <Text style={styles.noTrackingText}>
+                          Location tracking unavailable - invalid coordinates
+                        </Text>
+                      </View>
+                    );
+                  }
+                  
+                  console.log('✅ Valid coordinates found, rendering LiveLocationTracker');
+                  return (
+                    <LiveLocationTracker
+                      orderId={item.id}
+                      destinationCoords={item.destinationCoords}
+                      compact={true}
+                    />
+                  );
+                })()}
               </View>
             )}
 
@@ -606,5 +640,21 @@ const styles = StyleSheet.create({
   },
   activeTabText: {
     color: '#fff',
+  },
+  noTrackingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
+  },
+  noTrackingText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#666',
+    marginLeft: 12,
+    lineHeight: 20,
   },
 }); 

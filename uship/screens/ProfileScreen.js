@@ -23,7 +23,7 @@ import {
   deletePaymentMethod,
   setDefaultPaymentMethod,
   createStripeCustomer,
-} from '../services/stripeService';
+} from '../services/paymentServiceNew';
 import { CardField } from '@stripe/stripe-react-native';
 
 export default function ProfileScreen({ navigation }) {

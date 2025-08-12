@@ -100,7 +100,7 @@ const ConnectAccountSetup = ({ visible, onClose, currentUser }) => {
       
       if (error.message.includes('Stripe API credentials')) {
         errorTitle = '🔑 API Credentials Issue';
-        errorMessage = 'Your Stripe API credentials appear to be invalid or missing.\n\n🔧 To fix this:\n\n1. Check STRIPE_SECRET_KEY in paymentService.js\n2. Ensure you\'re using the correct publishable/secret key pair\n3. Verify your Stripe account is active\n\nPlease contact your developer to fix the API configuration.';
+        errorMessage = 'Your Stripe API credentials appear to be invalid or missing.\n\n🔧 To fix this:\n\n1. Check Stripe configuration in Firebase Functions\n2. Ensure you\'re using the correct publishable/secret key pair\n3. Verify your Stripe account is active\n\nPlease contact your developer to fix the API configuration.';
       } else if (error.message.includes('internet connection')) {
         errorTitle = '🌐 Connection Issue';
         errorMessage = 'Unable to connect to Stripe services. Please check your internet connection and try again.';
@@ -168,7 +168,7 @@ const ConnectAccountSetup = ({ visible, onClose, currentUser }) => {
       } else {
         Alert.alert(
           '❌ Stripe Connection Failed',
-          `Your Stripe API is not working:\n\n${result.error}\n\n🔧 To fix this:\n\n1. Check your STRIPE_SECRET_KEY in paymentService.js\n2. Ensure you have internet connection\n3. Verify your Stripe account is active\n\nThis is why the Complete Setup button doesn't work!`,
+          `Your Stripe API is not working:\n\n${result.error}\n\n🔧 To fix this:\n\n1. Check your Stripe configuration in Firebase Functions\n2. Ensure you have internet connection\n3. Verify your Stripe account is active\n\nThis is why the Complete Setup button doesn't work!`,
           [{ text: 'OK' }]
         );
       }

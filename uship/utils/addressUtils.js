@@ -1,5 +1,9 @@
-// Google Places API key
-const GOOGLE_PLACES_API_KEY = 'AIzaSyDZOSWQ-hiIccwcqywwBoBXw7NOEr5CPHo';
+// \u26a0\ufe0f LEGACY ADDRESS UTILS - DEPRECATED  
+// This service is kept for fallback purposes only
+// Production uses Firebase Functions for secure API calls
+
+// Google Places API key REMOVED FOR SECURITY
+// const GOOGLE_PLACES_API_KEY = 'REMOVED_FOR_SECURITY_USE_FIREBASE_FUNCTIONS';
 
 /**
  * Search for address suggestions using Google Places API
@@ -11,8 +15,10 @@ export const searchAddresses = async (query, maxResults = 5) => {
   if (query.length < 3) return [];
   
   try {
-    // Use Google Places Autocomplete API
-    const autocompleteUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:us&types=address&key=${GOOGLE_PLACES_API_KEY}`;
+    // ⚠️ LEGACY SERVICE - API key removed for security
+    // This function will return empty results
+    console.warn('⚠️ Google Places API key not available, returning empty results');
+    throw new Error('Google Places API not available');
     
     const autocompleteResponse = await fetch(autocompleteUrl);
     const autocompleteData = await autocompleteResponse.json();

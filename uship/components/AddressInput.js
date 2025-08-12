@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as AddressUtils from '../utils/addressUtilsNew';
 
 export default function AddressInput({ 
   label,
@@ -26,35 +27,43 @@ export default function AddressInput({
     }
 
     try {
-      const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(
-          text
-        )}&key=${"AIzaSyDZOSWQ-hiIccwcqywwBoBXw7NOEr5CPHo"}`
-      );
-      const data = await response.json();
+      const addresses = await AddressUtils.searchAddresses(text, 5);
+      console.log('📍 AddressInput received addresses:', addresses);
       
-      if (data.predictions) {
-        console.log('📍 Found predictions:', data.predictions);
-        setPredictions(data.predictions);
+      if (addresses && addresses.length > 0) {
+        // Convert to the format expected by the UI
+        const uiPredictions = addresses.map(addr => ({
+          place_id: addr.place_id,
+          description: addr.display_name || addr.formatted_address,
+          structured_formatting: {
+            main_text: addr.display_name || addr.formatted_address,
+            secondary_text: ''
+          }
+        }));
+        
+        console.log('📍 UI predictions formatted:', uiPredictions);
+        setPredictions(uiPredictions);
         setShowPredictions(true);
+      } else {
+        setPredictions([]);
+        setShowPredictions(false);
       }
     } catch (error) {
       console.error('Error fetching address predictions:', error);
+      setPredictions([]);
+      setShowPredictions(false);
     }
   };
 
   const handleSelectAddress = async (placeId) => {
     try {
-      const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&key=${"AIzaSyDZOSWQ-hiIccwcqywwBoBXw7NOEr5CPHo"}`
-      );
-      const data = await response.json();
+      const placeDetails = await AddressUtils.getPlaceDetails(placeId);
+      console.log('📍 Selected address details:', placeDetails);
       
-      if (data.result) {
-        console.log('📍 Selected address details:', data.result);
-        const address = data.result.formatted_address;
+      if (placeDetails) {
+        const address = placeDetails.formatted_address;
         onChangeText(address);
-        onSelectAddress(data.result);
+        onSelectAddress(placeDetails);
         setShowPredictions(false);
         setPredictions([]);
         setIsFocused(false);

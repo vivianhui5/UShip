@@ -8,11 +8,22 @@ import { onSnapshot } from 'firebase/firestore';
 export default function LiveLocationTracker({ orderId, destinationCoords, onClose, compact = false, isPaused = false }) {
   // Debug: Log what destinationCoords we received
   console.log('🎯 LiveLocationTracker received destinationCoords:', JSON.stringify(destinationCoords, null, 2));
+  
+  // Early return if invalid props
+  if (!orderId || typeof orderId !== 'string') {
+    console.error('❌ LiveLocationTracker: Invalid orderId:', orderId);
+    return (
+      <View style={[compact ? styles.compactContainer : styles.container, styles.errorContainer]}>
+        <Text style={styles.errorText}>Invalid order ID</Text>
+      </View>
+    );
+  }
   const [driverLocation, setDriverLocation] = useState(null);
   const [lastUpdate, setLastUpdate] = useState(null);
   const [eta, setEta] = useState(null);
   const [isActive, setIsActive] = useState(false);
   const [error, setError] = useState(null);
+  const [isMounted, setIsMounted] = useState(true);
 
   useEffect(() => {
     if (!orderId) {
@@ -24,50 +35,97 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
     
     // Subscribe to driver location updates
     const unsubscribe = subscribeToDriverLocation(orderId, async (location, paused = false) => {
-      if (location) {
-        setDriverLocation(location);
-        setLastUpdate(location.timestamp ? new Date(location.timestamp) : new Date());
-        setIsActive(true);
-        
-        // Calculate ETA from driver location to real destination coordinates
-        if (destinationCoords && (destinationCoords.latitude || destinationCoords.lat) && (destinationCoords.longitude || destinationCoords.lon)) {
-          // Normalize coordinate format for the calculation
-          const normalizedDestination = {
-            latitude: destinationCoords.latitude || destinationCoords.lat,
-            longitude: destinationCoords.longitude || destinationCoords.lon
-          };
+      try {
+        if (location && typeof location === 'object' && location.latitude && location.longitude) {
+          setDriverLocation(location);
           
-          console.log('🧭 Calculating ETA with coordinates:', {
-            driver: location,
-            destination: normalizedDestination
-          });
+          // Safely handle timestamp conversion
+          let timestamp;
+          if (location.timestamp) {
+            try {
+              // Handle Firebase Timestamp objects
+              if (location.timestamp.toDate && typeof location.timestamp.toDate === 'function') {
+                timestamp = location.timestamp.toDate();
+              } else if (location.timestamp.seconds) {
+                // Firebase Timestamp with seconds property
+                timestamp = new Date(location.timestamp.seconds * 1000);
+              } else {
+                // Regular timestamp
+                timestamp = new Date(location.timestamp);
+              }
+            } catch (timestampError) {
+              console.warn('Error parsing timestamp:', timestampError);
+              timestamp = new Date();
+            }
+          } else {
+            timestamp = new Date();
+          }
           
-          const etaInfo = await getEstimatedArrivalTime(location, normalizedDestination);
-          console.log('⏰ ETA calculated:', etaInfo);
-          setEta(etaInfo);
+          setLastUpdate(timestamp);
+          setIsActive(true);
+          
+          // Calculate ETA from driver location to real destination coordinates
+          if (destinationCoords && (destinationCoords.latitude || destinationCoords.lat) && (destinationCoords.longitude || destinationCoords.lon)) {
+            // Normalize coordinate format for the calculation
+            const normalizedDestination = {
+              latitude: destinationCoords.latitude || destinationCoords.lat,
+              longitude: destinationCoords.longitude || destinationCoords.lon
+            };
+            
+            console.log('🧭 Calculating ETA with coordinates:', {
+              driver: location,
+              destination: normalizedDestination
+            });
+            
+            try {
+              const etaInfo = await getEstimatedArrivalTime(location, normalizedDestination);
+              console.log('⏰ ETA calculated:', etaInfo);
+              
+              // Only update state if component is still mounted
+              if (isMounted) {
+                if (etaInfo && typeof etaInfo === 'object') {
+                  setEta(etaInfo);
+                } else {
+                  setEta(null);
+                }
+              }
+            } catch (etaError) {
+              console.warn('ETA calculation failed:', etaError);
+              if (isMounted) {
+                setEta(null);
+              }
+            }
+          } else {
+            console.log('⚠️ No destination coordinates available for ETA calculation:', destinationCoords);
+            setEta(null);
+          }
         } else {
-          console.log('⚠️ No destination coordinates available for ETA calculation:', destinationCoords);
-          setEta(null);
+          console.warn('Invalid location data received:', location);
         }
+      } catch (error) {
+        console.error('Error in location callback:', error);
+        setError(error.message);
       }
     });
 
     return () => {
       console.log('Cleaning up location subscription');
+      setIsMounted(false);
       unsubscribe();
     };
   }, [orderId, destinationCoords]);
 
   const formatETA = (minutes) => {
-    if (!minutes || isNaN(minutes) || minutes <= 0) {
+    if (!minutes || typeof minutes !== 'number' || isNaN(minutes) || minutes <= 0) {
       return 'Calculating...';
     }
     
-    if (minutes < 60) {
-      return `${Math.round(minutes)} minutes`;
+    const roundedMinutes = Math.round(minutes);
+    if (roundedMinutes < 60) {
+      return `${roundedMinutes} minute${roundedMinutes !== 1 ? 's' : ''}`;
     } else {
-      const hours = Math.floor(minutes / 60);
-      const remainingMinutes = Math.round(minutes % 60);
+      const hours = Math.floor(roundedMinutes / 60);
+      const remainingMinutes = roundedMinutes % 60;
       if (remainingMinutes === 0) {
         return `${hours} hour${hours > 1 ? 's' : ''}`;
       } else {
@@ -77,18 +135,25 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   };
 
   const formatLastUpdate = () => {
-    if (!lastUpdate) return 'Never';
-    const now = new Date();
-    const diffInSeconds = Math.floor((now - lastUpdate) / 1000);
-    
-    if (diffInSeconds < 60) {
-      return `${diffInSeconds} seconds ago`;
-    } else if (diffInSeconds < 3600) {
-      const minutes = Math.floor(diffInSeconds / 60);
-      return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
-    } else {
-      const hours = Math.floor(diffInSeconds / 3600);
-      return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+    try {
+      if (!lastUpdate) return 'Never';
+      const now = new Date();
+      const diffInSeconds = Math.floor((now - lastUpdate) / 1000);
+      
+      if (isNaN(diffInSeconds) || diffInSeconds < 0) return 'Never';
+      
+      if (diffInSeconds < 60) {
+        return `${diffInSeconds} seconds ago`;
+      } else if (diffInSeconds < 3600) {
+        const minutes = Math.floor(diffInSeconds / 60);
+        return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
+      } else {
+        const hours = Math.floor(diffInSeconds / 3600);
+        return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+      }
+    } catch (error) {
+      console.error('Error in formatLastUpdate:', error);
+      return 'Never';
     }
   };
 
@@ -112,7 +177,8 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
     );
   }
 
-  return (
+  try {
+    return (
     <View style={compact ? styles.compactContainer : styles.container}>
       <View style={styles.header}>
         <Ionicons name="location-outline" size={24} color="#666" />
@@ -129,7 +195,7 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
           <View style={[styles.activeIndicator, isPaused && styles.pausedIndicator]} />
           <Text style={[styles.statusText, isPaused && styles.pausedStatusText]}>
             {isPaused ? 'Location sharing paused' : 
-             lastUpdate && (new Date() - lastUpdate) > 600000 ? 
+             (lastUpdate && (new Date() - lastUpdate) > 600000) ? 
              'Driver location may be paused' : 
              'Driver location is being tracked'}
           </Text>
@@ -185,7 +251,7 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
                   longitude: driverLocation.longitude,
                 }}
                 title="Driver Location"
-                description={`Last updated: ${formatLastUpdate()}`}
+                description={`Last updated: ${formatLastUpdate() || 'Never'}`}
                 anchor={{ x: 0.5, y: 0.5 }}
               >
                 <View style={styles.markerContainer}>
@@ -210,31 +276,37 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
             </MapView>
           </View>
 
-         
-
-          {driverLocation.speed && driverLocation.speed > 0 && (
+          {driverLocation.speed && typeof driverLocation.speed === 'number' && driverLocation.speed > 0 && (
             <View style={styles.speedContainer}>
               <Ionicons name="speedometer-outline" size={16} color="#007AFF" />
               <Text style={styles.speedText}>
-                {Math.round(driverLocation.speed * 3.6)} km/h
+                {Math.round(driverLocation.speed * 3.6) || 0} km/h
               </Text>
             </View>
           )}
         </Pressable>
       )}
 
-              {eta && eta.estimatedMinutes && eta.distance && (
+      {eta && eta.estimatedMinutes && typeof eta.estimatedMinutes === 'number' && eta.distance && (
         <View style={styles.etaContainer}>
           <Ionicons name="time-outline" size={20} color="#FF9500" />
           <View style={styles.etaInfo}>
             <Text style={styles.etaText} numberOfLines={2}>
-              Estimated arrival: {formatETA(eta.estimatedMinutes)}
+              Estimated arrival: {formatETA(eta.estimatedMinutes) || 'Calculating...'}
             </Text>
           </View>
         </View>
       )}
     </View>
-  );
+    );
+  } catch (renderError) {
+    console.error('LiveLocationTracker render error:', renderError);
+    return (
+      <View style={[compact ? styles.compactContainer : styles.container, styles.errorContainer]}>
+        <Text style={styles.errorText}>Render Error: {renderError.message}</Text>
+      </View>
+    );
+  }
 }
 
 const styles = StyleSheet.create({
