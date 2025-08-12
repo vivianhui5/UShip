@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { db } from '../config/firebase';
 import { doc, updateDoc, onSnapshot, collection, addDoc } from 'firebase/firestore';
+import { calculateDistance } from '../utils/distanceUtils';
 
 const LOCATION_TASK_NAME = 'background-location-task';
 let locationSubscription = null;
@@ -250,18 +251,7 @@ export const getCurrentLocation = async () => {
   }
 };
 
-export const calculateDistance = (lat1, lon1, lat2, lon2) => {
-  const R = 6371; // Radius of the Earth in kilometers
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = 
-    Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  const distance = R * c; // Distance in kilometers
-  return distance;
-};
+
 
 export const getEstimatedArrivalTime = async (driverLocation, destinationCoords) => {
   if (!driverLocation || !destinationCoords) {
@@ -269,42 +259,46 @@ export const getEstimatedArrivalTime = async (driverLocation, destinationCoords)
   }
   
   try {
-    // Use Google Maps Distance Matrix API for real driving time
-    const { getDrivingDistanceAndTime } = await import('../utils/distanceUtils');
+    // Use Firebase Functions for secure Google Maps API access
+    const { getDistanceMatrix } = await import('../services/functionsService');
     
-    const origin = {
+    const origins = [{
       lat: driverLocation.latitude,
       lon: driverLocation.longitude
-    };
+    }];
     
-    const destination = {
+    const destinations = [{
       lat: destinationCoords.latitude,
       lon: destinationCoords.longitude
-    };
+    }];
     
-    console.log('🗺️ Getting real driving time from Google Maps...', { origin, destination });
+    console.log('🗺️ Getting real driving time from Google Maps...', { origin: origins[0], destination: destinations[0] });
     
-    const cache = {};
-    const setCacheCallback = () => {}; // No-op for simple usage
+    const result = await getDistanceMatrix(origins, destinations, 'imperial');
     
-    const routeInfo = await getDrivingDistanceAndTime(origin, destination, cache, setCacheCallback);
-    
-    if (routeInfo && routeInfo.duration) {
-      const eta = new Date();
-      eta.setMinutes(eta.getMinutes() + routeInfo.duration);
+    if (result && result.status === 'OK' && result.results && result.results.length > 0) {
+      const routeResult = result.results[0];
       
-      const result = {
-        distance: routeInfo.distance, // Distance in miles from Google Maps
-        estimatedMinutes: Math.round(routeInfo.duration), // Duration in minutes from Google Maps
-        estimatedArrival: eta,
-        isRealRoute: true // Flag to indicate this is real driving data
-      };
-      
-      console.log('✅ Real driving ETA calculated:', result);
-      return result;
+      if (routeResult.distance && routeResult.duration) {
+        const eta = new Date();
+        eta.setMinutes(eta.getMinutes() + routeResult.duration.minutes);
+        
+        const etaResult = {
+          distance: routeResult.distance.miles, // Distance in miles from Google Maps
+          estimatedMinutes: Math.round(routeResult.duration.minutes), // Duration in minutes from Google Maps
+          estimatedArrival: eta,
+          isRealRoute: true // Flag to indicate this is real driving data
+        };
+        
+        console.log('✅ Real driving ETA calculated:', etaResult);
+        return etaResult;
+      }
     }
+    
+    console.warn('⚠️ Google Maps API returned no valid route data');
   } catch (error) {
-    console.warn('⚠️ Google Maps API failed, falling back to straight-line calculation:', error);
+    console.warn('⚠️ Google Maps API key not available, using fallback calculation');
+    console.error('Error getting driving distance:', error);
   }
   
   // Fallback to straight-line calculation if Google Maps fails

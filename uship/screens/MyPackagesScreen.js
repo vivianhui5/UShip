@@ -352,7 +352,7 @@ export default function MyPackagesScreen({ navigation }) {
   // Filter orders based on active tab
   const currentPackages = orders.filter(order => {
     if (activeTab === 'active') {
-      return ['pending', 'accepted', 'in_transit', 'on-the-way'].includes(order.status);
+      return ['pending', 'accepted', 'picked-up', 'in_transit', 'on-the-way'].includes(order.status);
     } else {
       return order.status === 'delivered';
     }

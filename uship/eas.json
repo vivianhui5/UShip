@@ -12,7 +12,11 @@
       "distribution": "internal"
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "ios": {
+        "image": "macos-sonoma-14.6-xcode-16.1",
+        "buildConfiguration": "Release"
+      }
     }
   },
   "submit": {

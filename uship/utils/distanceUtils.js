@@ -16,15 +16,27 @@ import { searchAddresses } from './addressUtils';
  * @returns {number} Distance in miles
  */
 export const calculateDistance = (lat1, lon1, lat2, lon2) => {
-  const R = 3959; // Earth's radius in miles
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = 
-    Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  return R * c; // Distance in miles
+  try {
+    const lat1Num = Number(lat1) || 0;
+    const lon1Num = Number(lon1) || 0;
+    const lat2Num = Number(lat2) || 0;
+    const lon2Num = Number(lon2) || 0;
+    
+    const R = 3959; // Earth's radius in miles
+    const dLat = (lat2Num - lat1Num) * Math.PI / 180;
+    const dLon = (lon2Num - lon1Num) * Math.PI / 180;
+    const a = 
+      Math.sin(dLat/2) * Math.sin(dLat/2) +
+      Math.cos(lat1Num * Math.PI / 180) * Math.cos(lat2Num * Math.PI / 180) * 
+      Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const distance = R * c; // Distance in miles
+    
+    return Number(distance) || 0;
+  } catch (error) {
+    console.error('Error calculating distance:', error);
+    return 0;
+  }
 };
 
 /**
@@ -54,10 +66,10 @@ export const getDrivingDistanceAndTime = async (origin, destination, cache, setC
       
       if (element.status === 'OK') {
         const result = {
-          distance: element.distance.value / 1609.34, // Convert meters to miles
-          distanceText: element.distance.text,
-          duration: element.duration.value / 60, // Convert seconds to minutes
-          durationText: element.duration.text
+          distance: Number(element.distance.value / 1609.34) || 0, // Convert meters to miles
+          distanceText: String(element.distance.text || '0 mi'),
+          duration: Number(element.duration.value / 60) || 0, // Convert seconds to minutes
+          durationText: String(element.duration.text || '0 min')
         };
         
         // Update cache
@@ -76,10 +88,10 @@ export const getDrivingDistanceAndTime = async (origin, destination, cache, setC
     const estimatedTime = fallbackDistance * 2; // Rough estimate: 30 mph average = 2 minutes per mile
     
     const fallbackResult = {
-      distance: fallbackDistance,
-      distanceText: `${fallbackDistance.toFixed(1)} mi`,
-      duration: estimatedTime,
-      durationText: `${Math.round(estimatedTime)} min`,
+      distance: Number(fallbackDistance) || 0,
+      distanceText: String(`${(Number(fallbackDistance) || 0).toFixed(1)} mi`),
+      duration: Number(estimatedTime) || 0,
+      durationText: String(`${Math.round(Number(estimatedTime) || 0)} min`),
       isFallback: true
     };
     
@@ -93,10 +105,10 @@ export const getDrivingDistanceAndTime = async (origin, destination, cache, setC
     const estimatedTime = fallbackDistance * 2; // Rough estimate: 30 mph average = 2 minutes per mile
     
     return {
-      distance: fallbackDistance,
-      distanceText: `${fallbackDistance.toFixed(1)} mi`,
-      duration: estimatedTime,
-      durationText: `${Math.round(estimatedTime)} min`,
+      distance: Number(fallbackDistance) || 0,
+      distanceText: String(`${(Number(fallbackDistance) || 0).toFixed(1)} mi`),
+      duration: Number(estimatedTime) || 0,
+      durationText: String(`${Math.round(Number(estimatedTime) || 0)} min`),
       isFallback: true
     };
   }

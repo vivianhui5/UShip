@@ -6,9 +6,8 @@ export default {
     slug: "boxrides", 
     version: "1.0.0",
     orientation: "portrait",
-    icon: "./assets/icon.png",
+    icon: "./assets/AppLogo.png",
     userInterfaceStyle: "light",
-    newArchEnabled: true,
     splash: {
       image: "./assets/splash-icon.png",
       resizeMode: "contain",
@@ -20,21 +19,23 @@ export default {
         NSLocationWhenInUseUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers.",
         NSLocationAlwaysAndWhenInUseUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers even when the app is in the background.",
         NSLocationAlwaysUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers even when the app is in the background.",
+        NSCameraUsageDescription: "BoxRides may need camera access for future features like package photos or driver verification. This permission is currently required by iOS but the camera is not actively used.",
         UIBackgroundModes: [
           "location"
-        ]
+        ],
+        ITSAppUsesNonExemptEncryption: false
       },
       bundleIdentifier: "com.vivianhui.boxrides",
+      jsEngine: "hermes",
       config: {
-        // googleMapsApiKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions
       }
     },
     android: {
+      package: "com.vivianhui.boxrides",
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
         backgroundColor: "#ffffff"
       },
-      edgeToEdgeEnabled: true,
       permissions: [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION", 
@@ -69,7 +70,7 @@ export default {
     ],
     extra: {
       eas: {
-        projectId: "5956b489-c39f-496d-b167-4f1b76b8e71c"
+        projectId: "eac9f388-0982-48b6-9c98-db07de373812"
       },
       // Expose environment variables to the app
       // googlePlacesApiKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions

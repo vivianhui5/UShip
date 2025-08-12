@@ -13,9 +13,11 @@ export const formatTime = (date) => {
     if (date && typeof date === 'object' && date.toDate && typeof date.toDate === 'function') {
       d = date.toDate();
     } 
-    // Handle Firebase Timestamp with seconds property
-    else if (date && typeof date === 'object' && date.seconds) {
-      d = new Date(date.seconds * 1000 + (date.nanoseconds || 0) / 1000000);
+    // Handle Firebase Timestamp with seconds property (including underscore variants)
+    else if (date && typeof date === 'object' && (date.seconds || date._seconds)) {
+      const seconds = date.seconds || date._seconds;
+      const nanoseconds = date.nanoseconds || date._nanoseconds || 0;
+      d = new Date(seconds * 1000 + nanoseconds / 1000000);
     }
     // Handle regular Date objects or date strings/numbers
     else {
@@ -50,9 +52,11 @@ export const formatDate = (date) => {
     if (date && typeof date === 'object' && date.toDate && typeof date.toDate === 'function') {
       d = date.toDate();
     } 
-    // Handle Firebase Timestamp with seconds property
-    else if (date && typeof date === 'object' && date.seconds) {
-      d = new Date(date.seconds * 1000 + (date.nanoseconds || 0) / 1000000);
+    // Handle Firebase Timestamp with seconds property (including underscore variants)
+    else if (date && typeof date === 'object' && (date.seconds || date._seconds)) {
+      const seconds = date.seconds || date._seconds;
+      const nanoseconds = date.nanoseconds || date._nanoseconds || 0;
+      d = new Date(seconds * 1000 + nanoseconds / 1000000);
     }
     // Handle regular Date objects or date strings/numbers
     else {
