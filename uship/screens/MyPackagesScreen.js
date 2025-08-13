@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import ScreenHeader from '../components/ScreenHeader';
 import OrderCard from '../components/OrderCard';
 import LiveLocationTracker from '../components/LiveLocationTracker';
+import ReviewSection from '../components/ReviewSection';
 import { getUserOrders as getOrdersByCustomer, cancelOrder } from '../services/orderServiceNew';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatTime } from '../utils/dateUtils';
@@ -323,6 +324,17 @@ export default function MyPackagesScreen({ navigation }) {
                   <Ionicons name="document-text-outline" size={20} color="#666" />
                   <Text style={styles.notesText}>{item.notes}</Text>
                 </View>
+              </View>
+            )}
+
+            {/* Review Section - Only for delivered orders */}
+            {item.status === 'delivered' && item.driverId && (
+              <View style={styles.expandedSection}>
+                <Text style={styles.expandedSectionTitle}>Review</Text>
+                <ReviewSection 
+                  order={item}
+                  customerId={customerProfile?.id}
+                />
               </View>
             )}
 

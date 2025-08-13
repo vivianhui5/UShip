@@ -2,12 +2,14 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { formatDate, formatDeadline } from '../utils/dateUtils';
 import { getDeadlineUrgency } from '../utils/distanceUtils';
+import ReviewSection from './ReviewSection';
 
 const OrderCard = ({ 
   order, 
   onPress, 
   buttonText = "View Details",
-  showDistance = false 
+  showDistance = false,
+  customerId = null
 }) => {
   const deadlineInfo = getDeadlineUrgency(order.deadline);
 
@@ -80,6 +82,14 @@ const OrderCard = ({
           <Text style={styles.notesLabel}>Notes:</Text>
           <Text style={styles.notesText}>{order.notes}</Text>
         </View>
+      )}
+
+      {/* Review Section - Only show for delivered orders with driver and customerId */}
+      {customerId && order.driverId && (order.status === 'delivered' || order.status === 'completed') && (
+        <ReviewSection 
+          order={order}
+          customerId={customerId}
+        />
       )}
 
       <TouchableOpacity

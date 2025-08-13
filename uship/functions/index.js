@@ -264,6 +264,7 @@ exports.deletePaymentMethod = onRequest(async (req, res) => {
 const shippingFunctions = require("./shipping");
 const orderFunctions = require("./orders");
 const googleMapsFunctions = require("./googleMaps");
+const reviewFunctions = require("./reviews");
 
 // Export shipping functions
 Object.keys(shippingFunctions).forEach((key) => {
@@ -278,4 +279,9 @@ Object.keys(orderFunctions).forEach((key) => {
 // Export Google Maps functions
 Object.keys(googleMapsFunctions).forEach((key) => {
   exports[key] = googleMapsFunctions[key];
+});
+
+// Export review functions
+Object.keys(reviewFunctions).forEach((key) => {
+  exports[key] = reviewFunctions[key];
 });

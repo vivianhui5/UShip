@@ -39,8 +39,11 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   const [refreshing, setRefreshing] = useState(false);
   const [selectedConversationId, setSelectedConversationId] = useState(initialSelectedConversationId);
   const [selectedOrderId, setSelectedOrderId] = useState(initialSelectedOrderId);
+
   const flatListRef = useRef(null);
   const { customerProfile } = useAuth();
+
+
 
   useEffect(() => {
     // Update internal state when route params change
@@ -76,6 +79,24 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       return () => clearInterval(interval);
     }
   }, [customerProfile, selectedConversationId, selectedOrderId]);
+
+  // Auto-scroll to bottom when messages change
+  useEffect(() => {
+    if (messages.length > 0 && flatListRef.current) {
+      console.log('📱 Auto-scrolling to bottom, messages count:', messages.length);
+      // Small delay to ensure the list has rendered
+      setTimeout(() => {
+        if (flatListRef.current) {
+          try {
+            flatListRef.current.scrollToEnd({ animated: true });
+            console.log('✅ Scrolled to bottom');
+          } catch (error) {
+            console.error('❌ Error scrolling to bottom:', error);
+          }
+        }
+      }, 300);
+    }
+  }, [messages]);
 
   const loadConversations = async () => {
     try {
@@ -155,6 +176,19 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
       await sendMessage(messageData);
       setNewMessage('');
+      
+      // Auto-scroll to bottom after sending message
+      setTimeout(() => {
+        if (flatListRef.current) {
+          try {
+            flatListRef.current.scrollToEnd({ animated: true });
+            console.log('✅ Scrolled to bottom after sending message');
+          } catch (error) {
+            console.error('❌ Error scrolling after sending message:', error);
+          }
+        }
+      }, 300);
+      
       loadMessages(); // Reload messages after sending
     } catch (error) {
       console.error('Error sending message:', error);
@@ -185,6 +219,18 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     setSelectedOrderId(conversation.orderId);
     setMessages([]); // Clear current messages while loading
     setLoading(true);
+    
+    // Auto-scroll to bottom when conversation opens
+    setTimeout(() => {
+      if (flatListRef.current) {
+        try {
+          flatListRef.current.scrollToEnd({ animated: false });
+          console.log('✅ Scrolled to bottom when opening conversation');
+        } catch (error) {
+          console.error('❌ Error scrolling when opening conversation:', error);
+        }
+      }
+    }, 1000);
   };
 
   const renderMessageItem = ({ item: message }) => {
@@ -198,6 +244,8 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       />
     );
   };
+
+
 
   const renderConversationItem = ({ item: conversation }) => {
     const otherParticipant = conversation.participant1Id === customerProfile.id 
@@ -366,24 +414,27 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
             <Text style={styles.emptySubtext}>Start chatting with {getConversationHeader()}</Text>
           </View>
         ) : (
-          <FlatList
-            data={messages}
-            keyExtractor={(item) => item.id}
-            renderItem={renderMessageItem}
-            style={styles.messagesList}
-            contentContainerStyle={styles.messagesContent}
-            showsVerticalScrollIndicator={false}
-            keyboardDismissMode="on-drag"
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                tintColor="#007AFF"
-                colors={["#007AFF"]}
-              />
-            }
-          />
+          <>
+            <FlatList
+              ref={flatListRef}
+              data={messages}
+              keyExtractor={(item) => item.id}
+              renderItem={renderMessageItem}
+              style={styles.messagesList}
+              contentContainerStyle={styles.messagesContent}
+              showsVerticalScrollIndicator={false}
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor="#007AFF"
+                  colors={["#007AFF"]}
+                />
+              }
+            />
+          </>
         )}
       </View>
 
@@ -408,6 +459,8 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         </TouchableOpacity>
       </View>
       )}
+
+
     </View>
   );
 }
@@ -862,4 +915,5 @@ const styles = StyleSheet.create({
   conversationsList: {
     flex: 1,
   },
+
 }); 
