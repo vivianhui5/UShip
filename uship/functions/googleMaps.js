@@ -136,7 +136,7 @@ exports.addressAutocompleteV2 = onRequest(async (req, res) => {
         });
       }
 
-      const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:${country}&types=address&key=${process.env.GOOGLE_MAPS_API_KEY}`;
+      const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:${country}&key=${process.env.GOOGLE_MAPS_API_KEY}`;
 
       logger.info("Calling Google Places Autocomplete API...");
 
@@ -319,7 +319,7 @@ exports.searchAddressesWithCoordsV2 = onRequest(async (req, res) => {
       const autocompleteUrl =
         `https://maps.googleapis.com/maps/api/place/autocomplete/json?` +
         `input=${encodeURIComponent(query)}&components=country:${country}` +
-        `&types=address&key=${process.env.GOOGLE_MAPS_API_KEY}`;
+        `&key=${process.env.GOOGLE_MAPS_API_KEY}`;
 
       logger.info(
           `Making Google Places autocomplete request: ${
