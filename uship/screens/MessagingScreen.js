@@ -12,7 +12,6 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenHeader from '../components/ScreenHeader';
 import MessageItem from '../components/MessageItem';
 import { 
   sendMessage, 
@@ -84,8 +83,9 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   useEffect(() => {
     if (messages.length > 0 && flatListRef.current) {
       console.log('📱 Auto-scrolling to bottom, messages count:', messages.length);
-      // Small delay to ensure the list has rendered
-      setTimeout(() => {
+      
+      // Use requestAnimationFrame for smoother scrolling
+      requestAnimationFrame(() => {
         if (flatListRef.current) {
           try {
             flatListRef.current.scrollToEnd({ animated: true });
@@ -94,9 +94,28 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
             console.error('❌ Error scrolling to bottom:', error);
           }
         }
-      }, 300);
+      });
     }
   }, [messages]);
+
+  // Auto-scroll to bottom when conversation opens
+  useEffect(() => {
+    if (selectedConversationId || selectedOrderId) {
+      // Wait for messages to load and then scroll to bottom
+      const timer = setTimeout(() => {
+        if (flatListRef.current && messages.length > 0) {
+          try {
+            flatListRef.current.scrollToEnd({ animated: false });
+            console.log('✅ Scrolled to bottom when opening conversation');
+          } catch (error) {
+            console.error('❌ Error scrolling when opening conversation:', error);
+          }
+        }
+      }, 500); // Wait for messages to load
+      
+      return () => clearTimeout(timer);
+    }
+  }, [selectedConversationId, selectedOrderId, messages.length]);
 
   const loadConversations = async () => {
     try {
@@ -220,17 +239,8 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     setMessages([]); // Clear current messages while loading
     setLoading(true);
     
-    // Auto-scroll to bottom when conversation opens
-    setTimeout(() => {
-      if (flatListRef.current) {
-        try {
-          flatListRef.current.scrollToEnd({ animated: false });
-          console.log('✅ Scrolled to bottom when opening conversation');
-        } catch (error) {
-          console.error('❌ Error scrolling when opening conversation:', error);
-        }
-      }
-    }, 1000);
+    // Auto-scroll to bottom will be handled by the useEffect above
+    // No need for manual scrolling here
   };
 
   const renderMessageItem = ({ item: message }) => {
@@ -266,6 +276,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       <TouchableOpacity 
         style={[styles.conversationCard, hasUnread && styles.unreadConversationCard]}
         onPress={() => handleConversationPress(conversation)}
+        activeOpacity={0.7}
       >
         <View style={styles.avatarContainer}>
           <View style={[styles.avatar, hasUnread && styles.unreadAvatar]}>
@@ -274,7 +285,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
             </Text>
           </View>
           {hasUnread && (
-            <View style={styles.unreadDot}>
+            <View style={styles.unreadBadge}>
               <Text style={styles.unreadCount}>
                 {conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}
               </Text>
@@ -319,11 +330,16 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   if (!selectedConversationId && !selectedOrderId) {
     return (
       <View style={styles.container}>
-        <ScreenHeader 
-          title="Messages" 
-          icon="chatbubbles"
-          showBackground
-        />
+        {/* Simple page title */}
+        <View style={styles.pageHeader}>
+          <Text style={styles.pageTitle}>Messages</Text>
+          <Text style={styles.pageSubtitle}>
+            {conversations.filter(c => c.unreadCount > 0).length > 0 
+              ? `${conversations.filter(c => c.unreadCount > 0).length} unread conversation${conversations.filter(c => c.unreadCount > 0).length === 1 ? '' : 's'}`
+              : 'All caught up'
+            }
+          </Text>
+        </View>
         <View style={styles.contentContainer}>
           {conversations.length === 0 ? (
             <View style={styles.emptyContainer}>
@@ -343,8 +359,8 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
                 <RefreshControl
                   refreshing={refreshing}
                   onRefresh={onRefresh}
-                  tintColor="#007AFF"
-                  colors={["#007AFF"]}
+                  tintColor="#434fa8"
+                  colors={["#434fa8"]}
                 />
               }
             />
@@ -393,19 +409,25 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   // Show individual conversation messages
   return (
     <View style={styles.container}>
-      <ScreenHeader 
-        title={getConversationHeader()} 
-        subtitle={getConversationSubtitle()}
-        icon="person-circle"
-        showBackground
-        onBackPress={() => {
-          setSelectedConversationId(null);
-          setSelectedOrderId(null);
-          setMessages([]);
-          setLoading(true);
-        }}
-        showBackButton={true}
-      />
+      {/* Simple page title with back button */}
+      <View style={styles.pageHeader}>
+        <TouchableOpacity 
+          style={styles.backButton}
+          onPress={() => {
+            setSelectedConversationId(null);
+            setSelectedOrderId(null);
+            setMessages([]);
+            setLoading(true);
+          }}
+        >
+          <Ionicons name="chevron-back" size={24} color="#434fa8" />
+        </TouchableOpacity>
+        <View style={styles.headerInfo}>
+          <Text style={styles.pageTitle}>{getConversationHeader()}</Text>
+          <Text style={styles.pageSubtitle}>{getConversationSubtitle()}</Text>
+        </View>
+      </View>
+
       <View style={styles.contentContainer}>
         {messages.length === 0 ? (
           <View style={styles.emptyContainer}>
@@ -429,8 +451,8 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
                 <RefreshControl
                   refreshing={refreshing}
                   onRefresh={onRefresh}
-                  tintColor="#007AFF"
-                  colors={["#007AFF"]}
+                  tintColor="#434fa8"
+                  colors={["#434fa8"]}
                 />
               }
             />
@@ -440,27 +462,28 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
       {/* Message Input - only show if we have a selectedConversationId or selectedOrderId */}
       {(selectedConversationId || selectedOrderId) && (
-      <View style={[styles.inputContainer, Platform.OS === 'ios' && styles.iosInputContainer]}>
-        <TextInput
-          style={[styles.messageInput, Platform.OS === 'ios' && styles.iosMessageInput]}
-          placeholder="Type a message..."
-          value={newMessage}
-          onChangeText={setNewMessage}
-          multiline={true}
-          maxLength={500}
-          textAlignVertical="center"
-        />
-        <TouchableOpacity
-          style={[styles.sendButton, !newMessage.trim() && styles.sendButtonDisabled]}
-          onPress={sendMessageToConversation}
-          disabled={!newMessage.trim()}
-        >
-          <Ionicons name="send" size={20} color={newMessage.trim() ? "#007AFF" : "#ccc"} />
-        </TouchableOpacity>
-      </View>
+        <View style={styles.inputContainer}>
+          <View style={styles.inputWrapper}>
+            <TextInput
+              style={styles.messageInput}
+              placeholder="Message"
+              placeholderTextColor="#999"
+              value={newMessage}
+              onChangeText={setNewMessage}
+              multiline={true}
+              maxLength={500}
+              textAlignVertical="center"
+            />
+            <TouchableOpacity
+              style={[styles.sendButton, !newMessage.trim() && styles.sendButtonDisabled]}
+              onPress={sendMessageToConversation}
+              disabled={!newMessage.trim()}
+            >
+              <Ionicons name="arrow-up" size={20} color={newMessage.trim() ? "#fff" : "#ccc"} />
+            </TouchableOpacity>
+          </View>
+        </View>
       )}
-
-
     </View>
   );
 }
@@ -468,7 +491,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f8f9fa',
   },
   headerWrapper: {
     paddingHorizontal: 20,
@@ -481,7 +504,6 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     flex: 1,
-    padding: 20,
     paddingTop: 0,
   },
   titleContainer: {
@@ -536,35 +558,63 @@ const styles = StyleSheet.create({
   },
   conversationCard: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
     marginBottom: 12,
+    marginHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  unreadConversationCard: {
+    backgroundColor: '#f8f9fa',
+    borderLeftWidth: 4,
+    borderLeftColor: '#434fa8',
   },
   avatarContainer: {
-    marginRight: 12,
+    position: 'relative',
+    marginRight: 16,
   },
   avatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: '#007AFF',
-    justifyContent: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#f0f2ff',
     alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#e0e0e0',
+  },
+  unreadAvatar: {
+    borderColor: '#434fa8',
+    backgroundColor: '#f0f2ff',
   },
   avatarText: {
-    color: '#fff',
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '700',
+    color: '#434fa8',
+  },
+  unreadBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#434fa8',
+    borderRadius: 12,
+    minWidth: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  unreadCount: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
   },
   conversationContent: {
     flex: 1,
@@ -573,26 +623,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   participantName: {
     fontSize: 16,
-    fontWeight: 'bold',
-    color: '#333',
+    fontWeight: '600',
+    color: '#1a1a1a',
+    flex: 1,
+  },
+  unreadParticipantName: {
+    color: '#434fa8',
+    fontWeight: '700',
   },
   timeText: {
     fontSize: 12,
     color: '#666',
+    marginLeft: 8,
   },
   lastMessage: {
     fontSize: 14,
     color: '#666',
     marginBottom: 4,
+    lineHeight: 20,
+  },
+  unreadLastMessage: {
+    color: '#1a1a1a',
+    fontWeight: '500',
   },
   orderInfo: {
     fontSize: 12,
-    color: '#007AFF',
-    fontWeight: '600',
+    color: '#434fa8',
+    fontWeight: '500',
   },
   // Chat Modal Styles
   chatContainer: {
@@ -623,10 +684,10 @@ const styles = StyleSheet.create({
   },
   messagesList: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
   },
   messagesContent: {
-    padding: 16,
+    paddingVertical: 16,
+    paddingBottom: 100, // Add bottom padding to prevent cutoff
   },
   messageContainer: {
     marginBottom: 12,
@@ -671,33 +732,55 @@ const styles = StyleSheet.create({
     color: '#666',
   },
   inputContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: 16,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 16, // Account for safe area
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 8,
+  },
+  inputWrapper: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#eee',
-    backgroundColor: '#fff',
+    flex: 1,
   },
   messageInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    marginRight: 8,
+    borderColor: '#e0e0e0',
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    marginRight: 12,
     maxHeight: 100,
     fontSize: 16,
+    backgroundColor: '#f8f9fa',
+    color: '#1a1a1a',
   },
   sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#434fa8',
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   sendButtonDisabled: {
-    opacity: 0.5,
+    backgroundColor: '#e0e0e0',
+    shadowOpacity: 0,
   },
   systemMessageContainer: {
     alignItems: 'center',
@@ -863,7 +946,7 @@ const styles = StyleSheet.create({
   unreadAvatar: {
     backgroundColor: '#007AFF',
   },
-  unreadDot: {
+  unreadBadge: {
     position: 'absolute',
     top: 8,
     right: 8,
@@ -914,6 +997,47 @@ const styles = StyleSheet.create({
   },
   conversationsList: {
     flex: 1,
+  },
+  simpleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 60 : 16,
+    paddingBottom: 16,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  backButton: {
+    padding: 8,
+    marginRight: 12,
+    borderRadius: 20,
+    backgroundColor: '#f8f9fa',
+  },
+  headerInfo: {
+    flex: 1,
+  },
+  pageTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 4,
+  },
+  pageSubtitle: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 18,
+  },
+  pageHeader: {
+    paddingHorizontal: 26,
+    paddingTop: Platform.OS === 'ios' ? 60 : 16,
+    paddingBottom: 16,
+    backgroundColor: '#f8f9fa',
   },
 
 }); 

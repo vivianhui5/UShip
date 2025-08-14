@@ -230,11 +230,16 @@ exports.submitDriverReview = onRequest(async (req, res) => {
 exports.getDriverReviews = onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
-      await verifyAuthToken(req);
+      logger.info("🚀 getDriverReviews function called");
+      
+      const decodedToken = await verifyAuthToken(req);
+      logger.info("✅ Auth token verified");
 
       const {driverId, limit = 10, offset = 0} = req.query;
+      logger.info(`📋 Query params: driverId=${driverId}, limit=${limit}, offset=${offset}`);
 
       if (!driverId) {
+        logger.error("❌ No driverId provided");
         return res.status(400).json({
           error: "driverId is required",
         });
@@ -244,14 +249,17 @@ exports.getDriverReviews = onRequest(async (req, res) => {
       const offsetNum = parseInt(offset);
 
       if (limitNum > 50) {
+        logger.error("❌ Limit too high:", limitNum);
         return res.status(400).json({
           error: "Limit cannot exceed 50",
         });
       }
 
       const db = admin.firestore();
+      logger.info("✅ Firestore initialized");
 
       // Get reviews for the driver
+      logger.info("🔍 Querying reviews collection...");
       let query = db
           .collection("reviews")
           .where("driverId", "==", driverId)
@@ -262,55 +270,60 @@ exports.getDriverReviews = onRequest(async (req, res) => {
         query = query.offset(offsetNum);
       }
 
+      logger.info("📊 Executing Firestore query...");
       const reviewsSnapshot = await query.get();
+      logger.info(`✅ Found ${reviewsSnapshot.docs.length} reviews`);
       const reviews = [];
 
-      await Promise.all(reviewsSnapshot.docs.map(async (doc) => {
+      // Process reviews without customer data first to ensure
+      // basic functionality works
+      reviewsSnapshot.docs.forEach((doc) => {
         const reviewData = doc.data();
+        reviews.push({
+          id: doc.id,
+          rating: reviewData.rating,
+          note: reviewData.note,
+          createdAt: reviewData.createdAt,
+          orderId: reviewData.orderId,
+          customerId: reviewData.customerId,
+          customer: {
+            // Default name, will be updated if customer data is available
+            name: "Anonymous",
+          },
+        });
+      });
 
-        // Get customer profile for display
-        try {
-          const customerDoc = await db
-              .collection("customerProfiles")
-              .doc(reviewData.customerId)
-              .get();
+      // Now try to enrich with customer data, but don't fail if it doesn't work
+      try {
+        await Promise.all(reviews.map(async (review) => {
+          try {
+            const customerDoc = await db
+                .collection("customers")
+                .doc(review.customerId)
+                .get();
 
-          const customerData = customerDoc.exists ? customerDoc.data() : null;
-
-          reviews.push({
-            id: doc.id,
-            rating: reviewData.rating,
-            note: reviewData.note,
-            createdAt: reviewData.createdAt,
-            customer: {
-              name: customerData && customerData.firstName ?
-                `${customerData.firstName} ${customerData.lastName || ""}`
-                    .trim() :
-                "Anonymous",
-            },
-          });
-        } catch (error) {
-          logger.warn(
-              `Error fetching customer data for review ${doc.id}:`,
-              error,
-          );
-          reviews.push({
-            id: doc.id,
-            rating: reviewData.rating,
-            note: reviewData.note,
-            createdAt: reviewData.createdAt,
-            customer: {
-              name: "Anonymous",
-            },
-          });
-        }
-      }));
+            if (customerDoc.exists) {
+              const customerData = customerDoc.data();
+              review.customer.name = customerData.username || "Anonymous";
+            }
+          } catch (error) {
+            logger.warn(
+                `Error fetching customer data for review ${review.id}:`,
+                error,
+            );
+            // Keep the review with default "Anonymous" name
+          }
+        }));
+      } catch (error) {
+        logger.warn("Error enriching reviews with customer data:", error);
+        // Continue with reviews that have default names
+      }
 
       // Get driver stats
       const driverDoc = await db.collection("drivers").doc(driverId).get();
       const driverData = driverDoc.exists ? driverDoc.data() : {};
 
-      res.json({
+      const responseData = {
         success: true,
         reviews,
         stats: {
@@ -320,9 +333,16 @@ exports.getDriverReviews = onRequest(async (req, res) => {
         pagination: {
           limit: limitNum,
           offset: offsetNum,
-          hasMore: reviews.length === limitNum, // Simple check
+          hasMore: reviews.length === limitNum, // Simple pagination check
         },
+      };
+      
+      logger.info("📤 Sending response:", {
+        reviewCount: reviews.length,
+        driverStats: responseData.stats
       });
+      
+      res.json(responseData);
     } catch (error) {
       logger.error("Error fetching driver reviews:", error);
       res.status(500).json({

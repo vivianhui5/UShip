@@ -24,4 +24,6 @@ if (getApps().length === 0) {
 const db = getFirestore(app);
 const auth = getAuth(app);
 
+console.log('✅ Firebase initialized successfully');
+
 export { db, auth };

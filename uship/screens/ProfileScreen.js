@@ -99,19 +99,6 @@ export default function ProfileScreen({ navigation }) {
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await logout();
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'Login' }],
-      });
-    } catch (error) {
-      console.error('Error logging out:', error);
-      Alert.alert('Error', 'Failed to logout');
-    }
-  };
-
   const getCardBrandColor = (brand) => {
     switch (brand.toLowerCase()) {
       case 'visa':
@@ -244,116 +231,146 @@ export default function ProfileScreen({ navigation }) {
     }
   };
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Login' }],
+      });
+    } catch (error) {
+      console.error('Error logging out:', error);
+      Alert.alert('Error', 'Failed to logout');
+    }
+  };
+
   return (
     <View style={styles.container}>
-    <ScrollView
+      <ScrollView
         style={styles.content}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#007AFF"
-            colors={["#007AFF"]}
+            tintColor="#434fa8"
+            colors={["#434fa8"]}
           />
         }
+        showsVerticalScrollIndicator={false}
       >
-      <ScreenHeader
-        title="Profile"
-        icon="person"
-        showBackground
-      />
-        {/* Profile Info Section */}
-        <View style={styles.section}>
+        {/* Simple page title */}
+        <View style={styles.pageHeader}>
+          <Text style={styles.pageTitle}>Profile</Text>
+        </View>
+
+        {/* Modern Profile Header */}
+        <View style={styles.profileHeader}>
           <TouchableOpacity
-            style={styles.sectionHeader}
+            style={styles.settingsButton}
             onPress={() => setEditMode(!editMode)}
           >
-            <View style={styles.headerLeft}>
-              <Ionicons name="person-outline" size={24} color="#007AFF" />
-              <Text style={styles.sectionTitle}>Profile Information</Text>
-            </View>
             <Ionicons
-              name={editMode ? "checkmark-circle" : "pencil"}
+              name={editMode ? "checkmark" : "settings-outline"}
               size={24}
-              color="#666"
+              color="#434fa8"
             />
           </TouchableOpacity>
-
-          <View style={[
-            styles.profileInfo,
-            {
-              opacity: editMode ? 1 : 0.5,
-              transform: editMode ? [{ translateY: 0 }] : [{ translateY: -20 }],
-            }
-          ]}>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Username</Text>
-              <TextInput
-                style={styles.infoValue}
-                value={editedProfile.username}
-                onChangeText={(text) => setEditedProfile({ ...editedProfile, username: text })}
-                editable={editMode}
-              />
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Email</Text>
-              <TextInput
-                style={styles.infoValue}
-                value={editedProfile.email}
-                onChangeText={(text) => setEditedProfile({ ...editedProfile, email: text })}
-                editable={editMode}
-              />
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Phone</Text>
-              <TextInput
-                style={styles.infoValue}
-                value={editedProfile.phoneNumber}
-                onChangeText={(text) => setEditedProfile({ ...editedProfile, phoneNumber: text })}
-                editable={editMode}
-              />
-            </View>
-
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Address</Text>
-              <Text style={styles.infoValue}>
-                {customerProfile?.address?.street ?
-                  `${customerProfile.address.street}, ${customerProfile.address.city}, ${customerProfile.address.state} ${customerProfile.address.zipCode}` :
-                  'Not set'}
+          
+          <View style={styles.profileAvatarContainer}>
+            <View style={styles.profileAvatar}>
+              <Text style={styles.profileInitials}>
+                {customerProfile?.username ? customerProfile.username.charAt(0).toUpperCase() : 'U'}
               </Text>
             </View>
+          </View>
+          
+          <Text style={styles.profileName}>
+            {customerProfile?.username || 'Username'}
+          </Text>
+          
+          <View style={styles.profileDetails}>
+            <View style={styles.detailItem}>
+              <Ionicons name="mail-outline" size={16} color="#666" />
+              <Text style={styles.detailText}>
+                {customerProfile?.email || 'email@example.com'}
+              </Text>
+            </View>
+            
+            <View style={styles.detailItem}>
+              <Ionicons name="call-outline" size={16} color="#666" />
+              <Text style={styles.detailText}>
+                {customerProfile?.phoneNumber || 'Phone number'}
+              </Text>
+            </View>
+          </View>
 
-            {editMode && (
+          {/* Edit Profile Form - only show when editMode is true */}
+          {editMode && (
+            <View style={styles.editFormContainer}>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Username</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editedProfile.username}
+                  onChangeText={(text) => setEditedProfile({ ...editedProfile, username: text })}
+                  placeholder="Enter username"
+                  placeholderTextColor="#999"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Email</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editedProfile.email}
+                  onChangeText={(text) => setEditedProfile({ ...editedProfile, email: text })}
+                  placeholder="Enter email"
+                  placeholderTextColor="#999"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Phone Number</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editedProfile.phoneNumber}
+                  onChangeText={(text) => setEditedProfile({ ...editedProfile, phoneNumber: text })}
+                  placeholder="Enter phone number"
+                  placeholderTextColor="#999"
+                  keyboardType="phone-pad"
+                />
+              </View>
+
               <TouchableOpacity
                 style={styles.saveButton}
                 onPress={handleSaveProfile}
                 disabled={loading}
               >
                 {loading ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color="#fff" size="small" />
                 ) : (
                   <Text style={styles.saveButtonText}>Save Changes</Text>
                 )}
               </TouchableOpacity>
-            )}
-          </View>
+            </View>
+          )}
         </View>
 
         {/* Payment Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Ionicons name="card-outline" size={24} color="#007AFF" />
-            <Text style={styles.sectionTitle}>Payment Information</Text>
+            <Text style={styles.sectionTitle}>Payment Methods</Text>
+            <Text style={styles.sectionSubtitle}>Manage your saved cards</Text>
           </View>
 
           <View style={styles.paymentInfo}>
             {loadingPaymentMethods ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="small" color="#007AFF" />
+                <ActivityIndicator size="small" color="#434fa8" />
                 <Text style={styles.loadingText}>Loading payment methods...</Text>
-      </View>
+              </View>
             ) : (
               <View style={styles.savedCardsContainer}>
                 {paymentMethods.map((card) => (
@@ -362,190 +379,72 @@ export default function ProfileScreen({ navigation }) {
                     card.isDefault && styles.defaultCardItem
                   ]}>
                     <View style={styles.cardInfo}>
-            <Ionicons
-                        name="card-outline"
-                        size={24}
-                        color={getCardBrandColor(card.brand)}
-                      />
+                      <View style={styles.cardIconContainer}>
+                        <Ionicons
+                          name="card"
+                          size={24}
+                          color={getCardBrandColor(card.brand)}
+                        />
+                      </View>
                       <View style={styles.cardDetails}>
-                        <View style={styles.cardHeader}>
-                          <Text style={styles.cardBrand}>
-                            {card.brand.toUpperCase()} •••• {card.last4}
-            </Text>
-          </View>
+                        <Text style={styles.cardBrand}>
+                          {card.brand.toUpperCase()} •••• {card.last4}
+                        </Text>
                         <Text style={styles.cardExpiry}>
                           Expires {card.expMonth.toString().padStart(2, '0')}/{card.expYear}
-            </Text>
-        </View>
-        </View>
+                        </Text>
+                      </View>
+                    </View>
+                    
                     <View style={styles.cardActions}>
                       {card.isDefault ? (
                         <View style={styles.defaultStatus}>
-                          <Ionicons name="checkmark-circle" size={20} color="#28a745" />
-                          <Text style={styles.defaultStatusText}>Default Card</Text>
-        </View>
+                          <Ionicons name="checkmark-circle" size={16} color="#28a745" />
+                          <Text style={styles.defaultStatusText}>Default</Text>
+                        </View>
                       ) : (
-          <TouchableOpacity
+                        <TouchableOpacity
                           style={styles.setDefaultButton}
                           onPress={() => handleSetDefaultCard(card.id)}
                         >
-                          <Text style={styles.setDefaultButtonText}>Set as Default</Text>
-              </TouchableOpacity>
-            )}
-              <TouchableOpacity
+                          <Text style={styles.setDefaultButtonText}>Set Default</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
                         style={styles.deleteButton}
                         onPress={() => handleDeleteCard(card.id)}
-              >
-                        <Ionicons name="trash-outline" size={20} color="#dc3545" />
-              </TouchableOpacity>
-                </View>
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#dc3545" />
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 ))}
-
-                    <TouchableOpacity
+                
+                <TouchableOpacity
                   style={styles.addCardButton}
                   onPress={() => setShowAddPaymentModal(true)}
                 >
-                  <Ionicons name="add-circle-outline" size={24} color="#007AFF" />
-                  <Text style={styles.addCardButtonText}>Add New Card</Text>
-                  </TouchableOpacity>
+                  <Ionicons name="add" size={24} color="#434fa8" />
+                  <Text style={styles.addCardButtonText}>Add Payment Method</Text>
+                </TouchableOpacity>
               </View>
             )}
           </View>
         </View>
-
+        
         {/* Logout Section */}
-        <View style={styles.section}>
-            <TouchableOpacity
+        <View style={styles.logoutSection}>
+          <TouchableOpacity
             style={styles.logoutButton}
             onPress={handleLogout}
-              >
-            <Ionicons name="log-out-outline" size={20} color="#dc3545" />
-            <Text style={styles.logoutButtonText}>Logout</Text>
-            </TouchableOpacity>
-          </View>
-          </ScrollView>
-
-      {/* Edit Profile Modal */}
-      <Modal
-        visible={editMode}
-        animationType="slide"
-        transparent={true}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalContainer}
-        >
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Profile</Text>
-              <TouchableOpacity onPress={() => setEditMode(false)}>
-                <Ionicons name="close" size={24} color="#666" />
-            </TouchableOpacity>
-          </View>
-
-            <ScrollView style={styles.modalScrollContent}>
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Username</Text>
-                <TextInput
-                  style={styles.input}
-                  value={editedProfile.username}
-                  onChangeText={(text) => setEditedProfile({ ...editedProfile, username: text })}
-                  placeholder="Enter username"
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Email</Text>
-                <TextInput
-                  style={styles.input}
-                  value={editedProfile.email}
-                  onChangeText={(text) => setEditedProfile({ ...editedProfile, email: text })}
-                  placeholder="Enter email"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Phone Number</Text>
-                <TextInput
-                  style={styles.input}
-                  value={editedProfile.phoneNumber}
-                  onChangeText={(text) => setEditedProfile({ ...editedProfile, phoneNumber: text })}
-                  placeholder="Enter phone number"
-                  keyboardType="phone-pad"
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Street Address</Text>
-                <TextInput
-                  style={styles.input}
-                  value={customerProfile?.address?.street || ''}
-                  onChangeText={(text) => setEditedProfile({
-                    ...editedProfile,
-                    address: { ...customerProfile?.address, street: text }
-                  })}
-                  placeholder="Enter street address"
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>City</Text>
-                <TextInput
-                  style={styles.input}
-                  value={customerProfile?.address?.city || ''}
-                  onChangeText={(text) => setEditedProfile({
-                    ...editedProfile,
-                    address: { ...customerProfile?.address, city: text }
-                  })}
-                  placeholder="Enter city"
-                />
-                </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>State</Text>
-                <TextInput
-                  style={styles.input}
-                  value={customerProfile?.address?.state || ''}
-                  onChangeText={(text) => setEditedProfile({
-                    ...editedProfile,
-                    address: { ...customerProfile?.address, state: text }
-                  })}
-                  placeholder="Enter state"
-                />
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>ZIP Code</Text>
-                <TextInput
-                  style={styles.input}
-                  value={customerProfile?.address?.zipCode || ''}
-                  onChangeText={(text) => setEditedProfile({
-                    ...editedProfile,
-                    address: { ...customerProfile?.address, zipCode: text }
-                  })}
-                  placeholder="Enter ZIP code"
-                  keyboardType="numeric"
-                />
-            </View>
-
-            <TouchableOpacity
-                style={[styles.saveButton, loading && styles.saveButtonDisabled]}
-              onPress={handleSaveProfile}
-              disabled={loading}
-            >
-                {loading ? (
-                  <Text style={styles.saveButtonText}>Saving...</Text>
-                ) : (
-                  <Text style={styles.saveButtonText}>Save Changes</Text>
-                )}
-            </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          >
+            <Ionicons name="log-out-outline" size={20} color="#fff" />
+            <Text style={styles.logoutButtonText}>Sign Out</Text>
+          </TouchableOpacity>
+        </View>
+        
+        <View style={styles.bottomSpacing} />
+      </ScrollView>
 
       {/* Card Input Modal */}
       <Modal
@@ -560,12 +459,15 @@ export default function ProfileScreen({ navigation }) {
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Payment Method</Text>
-              <TouchableOpacity onPress={() => setShowAddPaymentModal(false)}>
+              <TouchableOpacity 
+                style={styles.closeButton}
+                onPress={() => setShowAddPaymentModal(false)}
+              >
                 <Ionicons name="close" size={24} color="#666" />
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.modalScrollContent}>
+            <View style={styles.modalScrollContent}>
               <View style={styles.formGroup}>
                 <Text style={styles.label}>Card Details</Text>
                 <CardField
@@ -576,6 +478,9 @@ export default function ProfileScreen({ navigation }) {
                   cardStyle={{
                     backgroundColor: '#FFFFFF',
                     textColor: '#000000',
+                    borderWidth: 1,
+                    borderColor: '#e0e0e0',
+                    borderRadius: 8,
                   }}
                   style={{
                     width: '100%',
@@ -595,12 +500,12 @@ export default function ProfileScreen({ navigation }) {
                 disabled={!cardForm.complete || addingCard}
               >
                 {addingCard ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color="#fff" size="small" />
                 ) : (
                   <Text style={styles.saveButtonText}>Add Card</Text>
                 )}
               </TouchableOpacity>
-    </ScrollView>
+            </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -608,39 +513,61 @@ export default function ProfileScreen({ navigation }) {
   );
 }
 
-
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f8f9fa',
   },
   content: {
     flex: 1,
   },
   section: {
     backgroundColor: '#fff',
-    marginTop: 20,
+    marginTop: 16,
+    marginHorizontal: 16,
+    borderRadius: 16,
     padding: 20,
-    borderRadius: 10,
-    marginHorizontal: 20,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 15,
+    marginBottom: 20,
     paddingVertical: 5,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
   },
+  iconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#f0f2ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginLeft: 10,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a1a',
+  },
+  editButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f0f2ff',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   profileInfo: {
     overflow: 'hidden',
@@ -648,35 +575,50 @@ const styles = StyleSheet.create({
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    alignItems: 'center',
+    paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-    alignItems: 'flex-start',
+    borderBottomColor: '#f0f0f0',
   },
   infoLabel: {
     fontSize: 16,
     color: '#666',
+    fontWeight: '500',
     width: 80,
     flexShrink: 0,
   },
   infoValue: {
     fontSize: 16,
-    color: '#333',
+    color: '#1a1a1a',
     fontWeight: '500',
     flex: 1,
     textAlign: 'right',
     marginLeft: 10,
   },
-  saveButton: {
-    backgroundColor: '#007AFF',
-    padding: 15,
+  infoValueEditable: {
+    backgroundColor: '#f8f9fa',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    textAlign: 'left',
+  },
+  saveButton: {
+    backgroundColor: '#434fa8',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 16,
     alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 20,
+    marginTop: 8,
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
   saveButtonDisabled: {
-    opacity: 0.7,
+    opacity: 0.6,
   },
   saveButtonText: {
     color: '#fff',
@@ -686,84 +628,61 @@ const styles = StyleSheet.create({
   paymentInfo: {
     marginBottom: 20,
   },
-  paymentStatus: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 15,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-  },
-  paymentStatusText: {
-    fontSize: 16,
-    color: '#28a745',
-    marginLeft: 10,
-    fontWeight: '500',
-  },
-  paymentSetup: {
-    padding: 15,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-  },
-  paymentSetupText: {
-    fontSize: 16,
-    color: '#666',
-    marginBottom: 15,
-  },
-  setupPaymentButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#007AFF',
-    padding: 12,
-    borderRadius: 8,
-  },
-  setupPaymentButtonDisabled: {
-    opacity: 0.7,
-  },
-  setupPaymentButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-    marginLeft: 8,
-  },
   savedCardsContainer: {
     marginTop: 10,
   },
   cardItem: {
     backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: '#f0f0f0',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
   },
   defaultCardItem: {
     borderColor: '#28a745',
     borderWidth: 2,
-    backgroundColor: '#f0fff4',
+    backgroundColor: '#f8fff9',
   },
   cardInfo: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 16,
+  },
+  cardIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#f8f9fa',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 16,
   },
   cardDetails: {
-    marginLeft: 12,
     flex: 1,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
   cardBrand: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '600',
-    color: '#333',
+    color: '#1a1a1a',
+    marginBottom: 4,
   },
   cardExpiry: {
     fontSize: 14,
     color: '#666',
+  },
+  cardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   defaultStatus: {
     flexDirection: 'row',
@@ -771,33 +690,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#28a745',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 6,
+    borderRadius: 20,
   },
   defaultStatusText: {
     color: '#fff',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
-    marginLeft: 4,
-  },
-  cardActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginTop: 12,
-    gap: 8,
+    marginLeft: 6,
   },
   setDefaultButton: {
-    backgroundColor: '#f8f9fa',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
+    backgroundColor: '#f0f2ff',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#007AFF',
+    borderColor: '#434fa8',
   },
   setDefaultButtonText: {
-    color: '#007AFF',
+    color: '#434fa8',
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   deleteButton: {
     padding: 8,
@@ -807,26 +719,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#f8f9fa',
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#007AFF',
+    padding: 20,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#434fa8',
     borderStyle: 'dashed',
     marginTop: 8,
   },
   addCardButtonText: {
-    color: '#007AFF',
+    color: '#434fa8',
     fontSize: 16,
     fontWeight: '600',
-    marginLeft: 8,
+    marginLeft: 12,
   },
   loadingContainer: {
     alignItems: 'center',
-    padding: 20,
+    padding: 40,
   },
   loadingText: {
-    marginTop: 10,
+    marginTop: 12,
     color: '#666',
+    fontSize: 14,
   },
   modalContainer: {
     flex: 1,
@@ -835,9 +748,9 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
     maxHeight: '90%',
   },
   modalScrollContent: {
@@ -847,27 +760,201 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 24,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#1a1a1a',
+  },
+  closeButton: {
+    padding: 4,
   },
   formGroup: {
-    marginBottom: 15,
+    marginBottom: 20,
   },
   label: {
     fontSize: 16,
+    color: '#1a1a1a',
+    marginBottom: 8,
+    fontWeight: '600',
+  },
+  bottomSpacing: {
+    height: 40,
+  },
+  // New styles for modern profile header
+  profileHeader: {
+    backgroundColor: '#fff',
+    padding: 24,
+    alignItems: 'center',
+    marginTop: 0,
+    marginHorizontal: 16,
+    borderRadius: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+    position: 'relative',
+  },
+  profileAvatarContainer: {
+    position: 'relative',
+    marginBottom: 20,
+  },
+  profileAvatar: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#434fa8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: '#fff',
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  profileInitials: {
+    color: '#fff',
+    fontSize: 42,
+    fontWeight: '700',
+  },
+  editAvatarButton: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    backgroundColor: '#434fa8',
+    borderRadius: 20,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  profileName: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  profileDetails: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    width: '100%',
+    paddingHorizontal: 20,
+  },
+  detailItem: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  detailText: {
+    fontSize: 14,
     color: '#666',
-    marginBottom: 5,
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  // New styles for profile information section
+  formContainer: {
+    marginTop: 24,
+  },
+  inputGroup: {
+    marginBottom: 24,
+  },
+  inputLabel: {
+    fontSize: 16,
+    color: '#1a1a1a',
+    marginBottom: 10,
+    fontWeight: '600',
   },
   input: {
+    backgroundColor: '#f8f9fa',
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 12,
+    borderColor: '#e0e0e0',
     fontSize: 16,
-    color: '#333',
+    color: '#1a1a1a',
+  },
+  inputEditable: {
+    borderColor: '#434fa8',
+    borderWidth: 2,
+    backgroundColor: '#fff',
+  },
+  sectionHeader: {
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 6,
+  },
+  sectionSubtitle: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 20,
+  },
+  settingsButton: {
+    position: 'absolute',
+    top: 20,
+    right: 20,
+    zIndex: 1,
+    padding: 8,
+    borderRadius: 20,
+    backgroundColor: '#f8f9fa',
+  },
+  editFormContainer: {
+    marginTop: 24,
+    width: '100%',
+    paddingTop: 24,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  simpleHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  pageHeader: {
+    paddingHorizontal: 26,
+    paddingTop: 60,
+    paddingBottom: 16,
+    backgroundColor: '#f8f9fa',
+  },
+  pageTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#1a1a1a',
+  },
+  logoutSection: {
+    marginTop: 20,
+    marginHorizontal: 16,
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: '#dc3545',
+  },
+  logoutButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    marginLeft: 8,
   },
 }); 

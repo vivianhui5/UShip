@@ -93,61 +93,82 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
   };
 
   return (
-    <KeyboardAvoidingView 
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView contentContainerStyle={styles.scrollContainer}>
+    <View style={styles.container}>
+      <ScrollView 
+        style={styles.scrollView} 
+        contentContainerStyle={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Simple page title */}
+        <View style={styles.pageHeader}>
+          <Text style={styles.pageTitle}>Create Profile</Text>
+        </View>
+
+        {/* Profile Creation Form */}
         <View style={styles.formContainer}>
-          <Text style={styles.title}>Complete Your Profile</Text>
-          <Text style={styles.subtitle}>
-            Let's set up your account information
-          </Text>
+          <View style={styles.formHeader}>
+            <Text style={styles.formTitle}>Complete Your Profile</Text>
+            <Text style={styles.formSubtitle}>
+              Let's set up your account information
+            </Text>
+          </View>
 
-          <Text style={styles.label}>Username</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter your username"
-            value={username}
-            onChangeText={setUsername}
-            autoCapitalize="none"
-          />
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Username</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your username"
+              placeholderTextColor="#999"
+              value={username}
+              onChangeText={setUsername}
+              autoCapitalize="none"
+            />
+          </View>
 
-          <Text style={styles.label}>Email</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Email"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your email"
+              placeholderTextColor="#999"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+          </View>
 
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter your password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoCapitalize="none"
-          />
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your password"
+              placeholderTextColor="#999"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+            />
+          </View>
 
-          <Text style={styles.label}>Phone Number</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter your phone number"
-            value={phoneNumber}
-            onChangeText={setPhoneNumber}
-            keyboardType="phone-pad"
-          />
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Phone Number</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your phone number"
+              placeholderTextColor="#999"
+              value={phoneNumber}
+              onChangeText={setPhoneNumber}
+              keyboardType="phone-pad"
+            />
+          </View>
 
           <TouchableOpacity
-            style={[styles.button, loading && styles.buttonDisabled]}
+            style={[styles.submitButton, loading && styles.submitButtonDisabled]}
             onPress={handleCreateProfile}
             disabled={loading}
           >
-            <Text style={styles.buttonText}>
+            <Text style={styles.submitButtonText}>
               {loading ? 'Creating Profile...' : 'Complete Setup'}
             </Text>
           </TouchableOpacity>
@@ -164,7 +185,7 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
           )}
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 };
 
@@ -173,77 +194,102 @@ export default ProfileCreationScreen;
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f8f9fa',
+  },
+  scrollView: {
+    flex: 1,
   },
   scrollContainer: {
     flexGrow: 1,
-    justifyContent: 'center',
+  },
+  pageHeader: {
+    paddingHorizontal: 26,
+    paddingTop: 60,
+    paddingBottom: 16,
+    backgroundColor: '#f8f9fa',
+  },
+  pageTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
   formContainer: {
-    padding: 20,
-    marginHorizontal: 20,
-    backgroundColor: 'white',
-    borderRadius: 10,
+    padding: 24,
+    marginHorizontal: 16,
+    backgroundColor: '#fff',
+    borderRadius: 24,
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
+  formHeader: {
+    marginBottom: 24,
+    alignItems: 'center',
+  },
+  formTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 8,
     textAlign: 'center',
-    color: '#007AFF',
-    marginBottom: 10,
   },
-  subtitle: {
+  formSubtitle: {
     fontSize: 16,
-    textAlign: 'center',
     color: '#666',
-    marginBottom: 30,
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+  inputGroup: {
+    marginBottom: 20,
   },
   label: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
-    marginBottom: 5,
-    marginTop: 10,
+    color: '#1a1a1a',
+    marginBottom: 10,
   },
   input: {
+    backgroundColor: '#f8f9fa',
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#ddd',
-    padding: 15,
-    borderRadius: 8,
-    marginBottom: 15,
+    borderColor: '#e0e0e0',
     fontSize: 16,
-    backgroundColor: '#fff',
+    color: '#1a1a1a',
   },
-  button: {
-    backgroundColor: '#007AFF',
-    padding: 15,
-    borderRadius: 8,
+  submitButton: {
+    backgroundColor: '#434fa8',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 16,
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: 24,
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  buttonDisabled: {
+  submitButtonDisabled: {
     backgroundColor: '#ccc',
+    shadowOpacity: 0,
   },
-  buttonText: {
-    color: 'white',
+  submitButtonText: {
+    color: '#fff',
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   backButton: {
     alignItems: 'center',
-    marginTop: 15,
-    padding: 10,
+    marginTop: 20,
+    padding: 12,
   },
   backButtonText: {
-    color: '#007AFF',
-    fontSize: 14,
+    color: '#434fa8',
+    fontSize: 16,
+    fontWeight: '500',
   },
 }); 

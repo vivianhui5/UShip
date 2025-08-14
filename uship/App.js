@@ -92,7 +92,7 @@ function MainApp() {
       backgroundColor: 'transparent',
     },
     iconContainerActive: {
-      backgroundColor: '#007AFF',
+      backgroundColor: '#434fa8',
     },
     headerTitle: {
       fontSize: 17,
@@ -101,18 +101,15 @@ function MainApp() {
     },
   };
 
-  // Show auth screens if no user or no customer profile
-  if (!currentUser || (!customerProfile && !profileLoading)) {
+  // Show auth screens if no user
+  if (!currentUser) {
     return (
       <StripeProvider
-        publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
+        publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7XeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
         urlScheme="boxrides"
       >
         <NavigationContainer>
-          {currentUser && !customerProfile && !profileLoading ? (
-            // User is authenticated but no customer profile and not loading - show profile creation
-            <ProfileCreationScreen />
-          ) : showProfileCreation ? (
+          {showProfileCreation ? (
             // User wants to sign up - show profile creation
             <ProfileCreationScreen onBackToLogin={() => setShowProfileCreation(false)} />
           ) : (
@@ -128,13 +125,13 @@ function MainApp() {
   if (profileLoading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f5f5' }}>
-        <ActivityIndicator size="large" color="#007AFF" />
+        <ActivityIndicator size="large" color="#434fa8" />
         <Text style={{ marginTop: 10, color: '#666' }}>Loading...</Text>
       </View>
     );
   }
 
-  // User is authenticated and has customer profile - show main app
+  // User is authenticated - show main app (don't force profile creation)
   return (
     <>
       <StatusBar barStyle="dark-content" backgroundColor="#fff" />
@@ -149,35 +146,35 @@ function MainApp() {
                 let iconName;
 
                 if (route.name === 'Request') {
-                  iconName = focused ? 'add' : 'add-outline';
+                  iconName = focused ? 'car' : 'car-outline';
                   return (
                     <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
-                      <Ionicons name={iconName} size={24} color={focused ? '#fff' : '#007AFF'} />
+                      <Ionicons name={iconName} size={24} color={focused ? '#fff' : '#434fa8'} />
                     </View>
                   );
                 } else if (route.name === 'Messages') {
                   return (
                     <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
-                      <MessagesTabIcon focused={focused} color={focused ? '#fff' : '#007AFF'} size={22} />
+                      <MessagesTabIcon focused={focused} color={focused ? '#fff' : '#434fa8'} size={22} />
                     </View>
                   );
                 } else if (route.name === 'My Packages') {
                   iconName = focused ? 'cube' : 'cube-outline';
                   return (
                     <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
-                      <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#007AFF'} />
+                      <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#434fa8'} />
                     </View>
                   );
                 } else if (route.name === 'Profile') {
                   iconName = focused ? 'person' : 'person-outline';
                   return (
                     <View style={[styles.iconContainer, focused && styles.iconContainerActive]}>
-                      <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#007AFF'} />
+                      <Ionicons name={iconName} size={22} color={focused ? '#fff' : '#434fa8'} />
                     </View>
                   );
                 }
               },
-              tabBarActiveTintColor: '#007AFF',
+              tabBarActiveTintColor: '#434fa8',
               tabBarInactiveTintColor: '#8E8E93',
               tabBarStyle: {
                 backgroundColor: '#fff',

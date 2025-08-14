@@ -1,7 +1,7 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import { 
-  signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
+  signInWithEmailAndPassword, 
   signOut, 
   onAuthStateChanged 
 } from 'firebase/auth';
@@ -10,114 +10,112 @@ import { getCustomerProfile } from '../services/firebase';
 
 const AuthContext = createContext({});
 
-export const useAuth = () => {
-  return useContext(AuthContext);
-};
-
 export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [customerProfile, setCustomerProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
 
-  // Login function
   const login = async (email, password) => {
     try {
+      setProfileLoading(true);
+      console.log('🔐 Attempting login for:', email);
+      
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
+      console.log('✅ Login successful for:', user.uid);
       
       // Check if customer profile exists in Firestore
       const profile = await getCustomerProfile(user.uid);
       if (!profile) {
-        // User exists in Firebase Auth but no customer profile - sign them out and throw error
-        await signOut(auth);
+        // User exists in Firebase Auth but no customer profile
+        console.log('⚠️ User logged in but no customer profile found:', user.uid);
         throw new Error("Account not found. Please sign up to create an account.");
       }
       
-      return userCredential;
+      setCurrentUser(user);
+      setCustomerProfile(profile);
+      setProfileLoading(false);
+      console.log('✅ User fully authenticated and profile loaded');
+      return user;
     } catch (error) {
-      // Re-throw the error to be handled by LoginScreen
+      console.error('❌ Login error:', error);
+      setProfileLoading(false);
       throw error;
     }
   };
 
-  // Signup function  
   const signup = async (email, password) => {
-    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-    return userCredential;
-  };
-
-  // Logout function
-  const logout = () => {
-    return signOut(auth);
-  };
-
-  // Check if user has customer profile
-  const checkCustomerProfile = async (user) => {
-    if (user) {
-      try {
-        const profile = await getCustomerProfile(user.uid);
-        console.log('📋 Customer profile loaded:', {
-          id: profile?.id,
-          username: profile?.username,
-          email: profile?.email,
-          hasStripeCustomerId: !!profile?.stripeCustomerId,
-          stripeCustomerId: profile?.stripeCustomerId ? profile.stripeCustomerId.substring(0, 8) + '...' : 'NOT SET'
-        });
-        setCustomerProfile(profile);
-        return profile;
-      } catch (error) {
-        console.error('Error checking customer profile:', error);
-        setCustomerProfile(null);
-        return null;
-      }
-    } else {
-      setCustomerProfile(null);
-      return null;
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+      setCurrentUser(user);
+      return user;
+    } catch (error) {
+      console.error('❌ Signup error:', error);
+      throw error;
     }
   };
 
-  // Refresh profile function for when profile is created/updated
-  const refreshProfile = async () => {
-    if (currentUser) {
-      await checkCustomerProfile(currentUser);
+  const logout = async () => {
+    try {
+      await signOut(auth);
+      setCurrentUser(null);
+      setCustomerProfile(null);
+      console.log('✅ User logged out successfully');
+    } catch (error) {
+      console.error('❌ Logout error:', error);
+      throw error;
     }
   };
 
   // Listen for auth state changes
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      console.log('🔄 Auth state changed:', user ? `User: ${user.uid}` : 'No user');
+      
       if (user) {
-        // Set profile loading to prevent flash of ProfileCreationScreen
-        setProfileLoading(true);
         setCurrentUser(user);
-        // Fetch customer profile from Firestore
-        await checkCustomerProfile(user);
-        setProfileLoading(false);
+        setProfileLoading(true);
+        
+        try {
+          const profile = await getCustomerProfile(user.uid);
+          setCustomerProfile(profile);
+          console.log('✅ Profile loaded for authenticated user');
+        } catch (error) {
+          console.error('❌ Error fetching customer profile:', error);
+          setCustomerProfile(null);
+        } finally {
+          setProfileLoading(false);
+        }
       } else {
         setCurrentUser(null);
         setCustomerProfile(null);
         setProfileLoading(false);
       }
-      setLoading(false);
     });
 
+    setLoading(false);
     return unsubscribe;
   }, []);
 
   const value = {
     currentUser,
     customerProfile,
+    loading,
     profileLoading,
     login,
     signup,
-    logout,
-    refreshProfile
+    logout
   };
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {children}
     </AuthContext.Provider>
   );
+};
+
+export const useAuth = () => {
+  return useContext(AuthContext);
 }; 

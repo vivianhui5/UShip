@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, FlatList, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenHeader from '../components/ScreenHeader';
 import OrderCard from '../components/OrderCard';
 import LiveLocationTracker from '../components/LiveLocationTracker';
 import ReviewSection from '../components/ReviewSection';
@@ -180,6 +179,7 @@ export default function MyPackagesScreen({ navigation }) {
     const isExpanded = expandedPackageId === item.id;
     const hasDriver = !!(item.acceptedBy?.driverName || item.driverName);
     const isOnTheWay = item.status === 'on-the-way';
+    const isDelivered = item.status === 'delivered';
     
     return (
       <View style={styles.packageCard}>
@@ -210,9 +210,19 @@ export default function MyPackagesScreen({ navigation }) {
           </View>
         </TouchableOpacity>
         
+        {/* Review Section - Integrated above route details */}
+        {isDelivered && item.driverId && (
+          <View style={styles.reviewSection}>
+            <ReviewSection 
+              order={item}
+              customerId={customerProfile?.id}
+            />
+          </View>
+        )}
+        
         <View style={styles.routeContainer}>
           <View style={styles.routePoint}>
-            <Ionicons name="location" size={16} color="#007AFF" />
+            <Ionicons name="location" size={16} color="#434fa8" />
             <Text style={styles.addressText} numberOfLines={1}>
               {item.pickupAddress}
             </Text>
@@ -246,14 +256,14 @@ export default function MyPackagesScreen({ navigation }) {
               <Text style={styles.expandedSectionTitle}>Package Information</Text>
               <View style={styles.expandedGrid}>
                 <View style={styles.expandedItem}>
-                  <Ionicons name="cube-outline" size={20} color="#666" />
+                  <Ionicons name="cube" size={20} color="#434fa8" />
                   <Text style={styles.expandedLabel}>Dimensions</Text>
                   <Text style={styles.expandedValue}>
                     {item.packageDimensions?.length || item.length || 0}" × {item.packageDimensions?.width || item.width || 0}" × {item.packageDimensions?.height || item.height || 0}"
                   </Text>
                 </View>
                 <View style={styles.expandedItem}>
-                  <Ionicons name="barbell-outline" size={20} color="#666" />
+                  <Ionicons name="barbell" size={20} color="#434fa8" />
                   <Text style={styles.expandedLabel}>Weight</Text>
                   <Text style={styles.expandedValue}>{item.packageWeight || item.weight || 0} lbs</Text>
                 </View>
@@ -270,7 +280,7 @@ export default function MyPackagesScreen({ navigation }) {
                     console.log('❌ No destinationCoords at all');
                     return (
                       <View style={styles.noTrackingContainer}>
-                        <Ionicons name="location-outline" size={24} color="#666" />
+                        <Ionicons name="location" size={24} color="#666" />
                         <Text style={styles.noTrackingText}>
                           Location tracking unavailable - destination coordinates not found
                         </Text>
@@ -285,7 +295,7 @@ export default function MyPackagesScreen({ navigation }) {
                     console.log('❌ Invalid coordinates - lat:', hasValidLat, 'lon:', hasValidLon);
                     return (
                       <View style={styles.noTrackingContainer}>
-                        <Ionicons name="location-outline" size={24} color="#666" />
+                        <Ionicons name="location" size={24} color="#666" />
                         <Text style={styles.noTrackingText}>
                           Location tracking unavailable - invalid coordinates
                         </Text>
@@ -309,7 +319,7 @@ export default function MyPackagesScreen({ navigation }) {
               <View style={styles.expandedSection}>
                 <Text style={styles.expandedSectionTitle}>Delivery Deadline</Text>
                 <View style={styles.deadlineContainer}>
-                  <Ionicons name="time-outline" size={20} color="#666" />
+                  <Ionicons name="time" size={20} color="#434fa8" />
                   <Text style={styles.deadlineText}>
                     {formatDate(item.deadline)} at {formatTime(item.deadline)}
                   </Text>
@@ -321,20 +331,9 @@ export default function MyPackagesScreen({ navigation }) {
               <View style={styles.expandedSection}>
                 <Text style={styles.expandedSectionTitle}>Notes</Text>
                 <View style={styles.notesContainer}>
-                  <Ionicons name="document-text-outline" size={20} color="#666" />
+                  <Ionicons name="document-text" size={20} color="#434fa8" />
                   <Text style={styles.notesText}>{item.notes}</Text>
                 </View>
-              </View>
-            )}
-
-            {/* Review Section - Only for delivered orders */}
-            {item.status === 'delivered' && item.driverId && (
-              <View style={styles.expandedSection}>
-                <Text style={styles.expandedSectionTitle}>Review</Text>
-                <ReviewSection 
-                  order={item}
-                  customerId={customerProfile?.id}
-                />
               </View>
             )}
 
@@ -343,7 +342,7 @@ export default function MyPackagesScreen({ navigation }) {
                 style={styles.messageButton}
                 onPress={() => handleMessageDriver(item)}
               >
-                <Ionicons name="chatbubble-outline" size={20} color="#007AFF" />
+                <Ionicons name="chatbubble" size={20} color="#434fa8" />
                 <Text style={styles.messageButtonText}>Message Driver</Text>
               </TouchableOpacity>
             )}
@@ -373,11 +372,10 @@ export default function MyPackagesScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader 
-        title="My Packages" 
-        icon="cube"
-        showBackground
-      />
+      {/* Simple page title */}
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle}>My Packages</Text>
+      </View>
       
       <View style={styles.tabBarWrapper}>
         <View style={styles.tabBar}>
@@ -386,7 +384,7 @@ export default function MyPackagesScreen({ navigation }) {
             onPress={() => setActiveTab('active')}
           >
             <Text style={[styles.tabText, activeTab === 'active' && styles.activeTabText]}>
-              Active Packages
+              Active ({orders.filter(o => o.status !== 'delivered').length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -394,7 +392,7 @@ export default function MyPackagesScreen({ navigation }) {
             onPress={() => setActiveTab('completed')}
           >
             <Text style={[styles.tabText, activeTab === 'completed' && styles.activeTabText]}>
-              Delivered
+              Delivered ({orders.filter(o => o.status === 'delivered').length})
             </Text>
           </TouchableOpacity>
         </View>
@@ -643,7 +641,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   activeTab: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#434fa8',
   },
   tabText: {
     fontSize: 14,
@@ -669,4 +667,27 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     lineHeight: 20,
   },
+  reviewSection: {
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    paddingHorizontal: 0,
+    paddingBottom: 16,
+    marginHorizontal: 0,
+  },
+  pageHeader: {
+    paddingHorizontal: 26,
+    paddingTop: 60,
+    paddingBottom: 16,
+    backgroundColor: '#f8f9fa',
+  },
+  pageTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#1a1a1a',
+  },
+
 }); 

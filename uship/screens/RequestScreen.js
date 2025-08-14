@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenHeader from '../components/ScreenHeader';
 import AddressInput from '../components/AddressInput';
 import ShippingEstimates from '../components/ShippingEstimates';
 import PaymentMethodsModal from '../components/PaymentMethodsModal';
@@ -184,14 +183,16 @@ export default function RequestScreen({ navigation }) {
   const renderPriceAndDeadlineSection = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Ionicons name="cash-outline" size={24} color="#007AFF" />
+        <View style={styles.iconContainer}>
+          <Ionicons name="cash" size={20} color="#434fa8" />
+        </View>
         <Text style={styles.sectionTitle}>Price & Deadline</Text>
       </View>
       
       <View style={styles.inputGroup}>
         <Text style={styles.label}>Bid Price ($)</Text>
         <View style={styles.inputWrapper}>
-          <Ionicons name="wallet-outline" size={20} color="#666" style={styles.inputIcon} />
+          <Ionicons name="wallet" size={20} color="#434fa8" style={styles.inputIcon} />
           <TextInput
             style={styles.input}
             placeholder="Enter your bid price"
@@ -215,7 +216,7 @@ export default function RequestScreen({ navigation }) {
           style={styles.datePickerButton}
           onPress={() => setShowDatePicker(true)}
         >
-          <Ionicons name="calendar-outline" size={20} color="#007AFF" />
+          <Ionicons name="calendar" size={20} color="#434fa8" />
           <View style={styles.datePickerContent}>
             <Text style={styles.datePickerText}>
               {selectedDate.toLocaleDateString('en-US', { 
@@ -253,7 +254,9 @@ export default function RequestScreen({ navigation }) {
   const renderPaymentMethodSection = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Ionicons name="card-outline" size={24} color="#007AFF" />
+        <View style={styles.iconContainer}>
+          <Ionicons name="card" size={20} color="#434fa8" />
+        </View>
         <Text style={styles.sectionTitle}>Payment Method</Text>
       </View>
       <TouchableOpacity 
@@ -263,7 +266,7 @@ export default function RequestScreen({ navigation }) {
         {selectedPaymentMethod ? (
           <View style={styles.selectedPaymentMethodContent}>
             <View style={styles.cardInfo}>
-              <Ionicons name="card" size={20} color="#007AFF" />
+              <Ionicons name="card" size={20} color="#434fa8" />
               <Text style={styles.selectedCardText}>
                 {selectedPaymentMethod.brand?.toUpperCase()} •••• {selectedPaymentMethod.last4}
               </Text>
@@ -280,7 +283,7 @@ export default function RequestScreen({ navigation }) {
         <Ionicons 
           name={selectedPaymentMethod ? "checkmark-circle" : "chevron-forward"} 
           size={20} 
-          color={selectedPaymentMethod ? "#34C759" : "#666"} 
+          color={selectedPaymentMethod ? "#28a745" : "#666"} 
         />
       </TouchableOpacity>
     </View>
@@ -301,17 +304,19 @@ export default function RequestScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scrollView}>
-        <ScreenHeader 
-          title="Create Delivery Request" 
-          icon="add"
-          showBackground
-        />
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        {/* Simple page title */}
+        <View style={styles.pageHeader}>
+          <Text style={styles.pageTitle}>Create Delivery Request</Text>
+        </View>
+        
         <View style={styles.formContainer}>
           {/* Address Section */}
           <View style={[styles.section, styles.addressSection]}>
             <View style={styles.sectionHeader}>
-              <Ionicons name="location-outline" size={24} color="#007AFF" />
+              <View style={styles.iconContainer}>
+                <Ionicons name="location" size={20} color="#434fa8" />
+              </View>
               <Text style={styles.sectionTitle}>Addresses</Text>
             </View>
             
@@ -343,36 +348,47 @@ export default function RequestScreen({ navigation }) {
           {/* Package Details Section */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Ionicons name="cube-outline" size={24} color="#007AFF" />
+              <View style={styles.iconContainer}>
+                <Ionicons name="cube" size={20} color="#434fa8" />
+              </View>
               <Text style={styles.sectionTitle}>Package Details</Text>
             </View>
             
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Dimensions (inches)</Text>
-              <View style={styles.inputWrapper}>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Length"
-                  keyboardType="numeric"
-                  value={formData.length}
-                  onChangeText={(text) => setFormData({...formData, length: text})}
-                />
+              <View style={styles.dimensionsContainer}>
+                <View style={styles.dimensionInput}>
+                  <Text style={styles.dimensionLabel}>L</Text>
+                  <TextInput
+                    style={styles.dimensionTextInput}
+                    placeholder="Length"
+                    keyboardType="numeric"
+                    value={formData.length}
+                    onChangeText={(text) => setFormData({...formData, length: text})}
+                  />
+                </View>
                 <Text style={styles.dimensionSeparator}>×</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Width"
-                  keyboardType="numeric"
-                  value={formData.width}
-                  onChangeText={(text) => setFormData({...formData, width: text})}
-                />
+                <View style={styles.dimensionInput}>
+                  <Text style={styles.dimensionLabel}>W</Text>
+                  <TextInput
+                    style={styles.dimensionTextInput}
+                    placeholder="Width"
+                    keyboardType="numeric"
+                    value={formData.width}
+                    onChangeText={(text) => setFormData({...formData, width: text})}
+                  />
+                </View>
                 <Text style={styles.dimensionSeparator}>×</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Height"
-                  keyboardType="numeric"
-                  value={formData.height}
-                  onChangeText={(text) => setFormData({...formData, height: text})}
-                />
+                <View style={styles.dimensionInput}>
+                  <Text style={styles.dimensionLabel}>H</Text>
+                  <TextInput
+                    style={styles.dimensionTextInput}
+                    placeholder="Height"
+                    keyboardType="numeric"
+                    value={formData.height}
+                    onChangeText={(text) => setFormData({...formData, height: text})}
+                  />
+                </View>
               </View>
             </View>
 
@@ -396,11 +412,13 @@ export default function RequestScreen({ navigation }) {
           {/* Notes Section */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Ionicons name="document-text-outline" size={24} color="#007AFF" />
+              <View style={styles.iconContainer}>
+                <Ionicons name="document-text" size={20} color="#434fa8" />
+              </View>
               <Text style={styles.sectionTitle}>Additional Notes</Text>
             </View>
             <View style={styles.inputWrapper}>
-              <Ionicons name="create-outline" size={20} color="#666" style={[styles.inputIcon, styles.notesIcon]} />
+              <Ionicons name="create" size={20} color="#434fa8" style={[styles.inputIcon, styles.notesIcon]} />
               <TextInput
                 style={[styles.input, styles.notesInput]}
                 placeholder="Add any special instructions or notes"
@@ -421,10 +439,14 @@ export default function RequestScreen({ navigation }) {
             onPress={handleSubmit}
             disabled={loading}
           >
-            <Ionicons name="send-outline" size={24} color="#fff" />
-            <Text style={styles.submitButtonText}>
-              {loading ? 'Creating Request...' : 'Create Delivery Request'}
-            </Text>
+            {loading ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <>
+                <Ionicons name="car" size={24} color="#fff" />
+                <Text style={styles.submitButtonText}>Create Delivery Request</Text>
+              </>
+            )}
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -443,7 +465,10 @@ export default function RequestScreen({ navigation }) {
           <View style={styles.datePickerModal}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Delivery Deadline</Text>
-              <TouchableOpacity onPress={() => setShowDatePicker(false)}>
+              <TouchableOpacity 
+                style={styles.closeButton}
+                onPress={() => setShowDatePicker(false)}
+              >
                 <Ionicons name="close" size={24} color="#666" />
               </TouchableOpacity>
             </View>
@@ -490,7 +515,7 @@ export default function RequestScreen({ navigation }) {
                         }}
                         style={styles.monthNavButton}
                       >
-                        <Ionicons name="chevron-back" size={20} color="#007AFF" />
+                        <Ionicons name="chevron-back" size={20} color="#434fa8" />
                       </TouchableOpacity>
                       
                       <Text style={styles.monthTitle}>
@@ -506,7 +531,7 @@ export default function RequestScreen({ navigation }) {
                         }}
                         style={styles.monthNavButton}
                       >
-                        <Ionicons name="chevron-forward" size={20} color="#007AFF" />
+                        <Ionicons name="chevron-forward" size={20} color="#434fa8" />
                       </TouchableOpacity>
                     </View>
                     
@@ -634,7 +659,7 @@ export default function RequestScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#f8f9fa',
   },
   scrollView: {
     flex: 1,
@@ -643,82 +668,117 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   section: {
-    marginBottom: 28,
+    marginBottom: 20,
     backgroundColor: '#fff',
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 20,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 3,
-    position: 'relative',
-    zIndex: 1,
-    overflow: 'visible',
+    shadowRadius: 16,
+    elevation: 4,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e1e5e9',
     paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  iconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#f0f2ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginLeft: 12,
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
   inputGroup: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
   label: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 8,
-    fontWeight: '500',
+    fontSize: 15,
+    color: '#1a1a1a',
+    marginBottom: 10,
+    fontWeight: '600',
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#f8f9fa',
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e1e5e9',
-    paddingHorizontal: 12,
+    borderColor: '#e0e0e0',
+    paddingHorizontal: 16,
+    paddingVertical: 4,
   },
   inputIcon: {
-    marginRight: 8,
+    marginRight: 12,
   },
   notesIcon: {
-    marginTop: 12,
+    marginTop: 14,
     alignSelf: 'flex-start',
   },
   input: {
     flex: 1,
-    padding: 12,
+    padding: 14,
     fontSize: 16,
-    color: '#333',
+    color: '#1a1a1a',
+  },
+  dimensionsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+  },
+  dimensionInput: {
+    flex: 1,
+    alignItems: 'center',
+    maxWidth: 100,
+  },
+  dimensionLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#434fa8',
+    marginBottom: 6,
+  },
+  dimensionTextInput: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    padding: 14,
+    fontSize: 16,
+    textAlign: 'center',
+    width: '100%',
   },
   dimensionSeparator: {
     fontSize: 20,
     color: '#666',
-    marginHorizontal: 4,
+    fontWeight: '500',
+    alignSelf: 'center',
+    marginTop: 20,
   },
   submitButton: {
-    backgroundColor: '#007AFF',
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: '#434fa8',
+    borderRadius: 16,
+    padding: 18,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
-    shadowColor: '#007AFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
+    marginTop: 12,
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 6,
   },
   submitButtonDisabled: {
     backgroundColor: '#ccc',
@@ -726,9 +786,9 @@ const styles = StyleSheet.create({
   },
   submitButtonText: {
     color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-    marginLeft: 8,
+    fontSize: 17,
+    fontWeight: '700',
+    marginLeft: 12,
   },
   suggestionsOverlay: {
     flex: 1,
@@ -738,20 +798,20 @@ const styles = StyleSheet.create({
   },
   suggestionsContainer: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 16,
     width: '90%',
     maxHeight: 200,
     marginTop: 100,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
+    shadowRadius: 8,
+    elevation: 8,
   },
   addressSection: {
     position: 'relative',
     zIndex: 100,
-    marginBottom: 32, // More space between sections
+    marginBottom: 24,
     overflow: 'visible',
   },
   loadingContainer: {
@@ -762,232 +822,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
     color: '#666',
   },
-  addPaymentButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f8f9fa',
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#007AFF',
-    borderStyle: 'dashed',
-  },
-  addPaymentButtonText: {
-    color: '#007AFF',
-    fontSize: 16,
-    fontWeight: '500',
-    marginLeft: 8,
-  },
-  paymentMethodSelector: {
-    backgroundColor: '#f8f9fa',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e1e5e9',
-    padding: 16,
-  },
   selectedPaymentMethod: {
-    backgroundColor: '#f0f7ff',
-    borderColor: '#007AFF',
-  },
-  paymentMethodInfo: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  paymentMethodBrand: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#333',
-  },
-  paymentMethodExpiry: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 2,
-  },
-  selectPaymentMethod: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  selectPaymentMethodText: {
-    flex: 1,
-    fontSize: 16,
-    color: '#666',
-    marginLeft: 12,
-  },
-  paymentMethodOption: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#e1e5e9',
-  },
-  selectedPaymentMethodOption: {
-    borderColor: '#007AFF',
+    backgroundColor: '#f0f2ff',
+    borderColor: '#434fa8',
     borderWidth: 2,
-  },
-  paymentMethodOptionContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  paymentMethodOptionInfo: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  paymentMethodOptionBrand: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#333',
-  },
-  paymentMethodOptionExpiry: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 2,
-  },
-  defaultBadge: {
-    backgroundColor: '#28a745',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  defaultBadgeText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  addNewPaymentButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f8f9fa',
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#007AFF',
-    borderStyle: 'dashed',
-    marginTop: 8,
-  },
-  addNewPaymentButtonText: {
-    color: '#007AFF',
-    fontSize: 16,
-    fontWeight: '500',
-    marginLeft: 8,
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    maxHeight: '80%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-  },
-  modalScrollContent: {
-    flexGrow: 1,
-  },
-  paymentInfoContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 12,
-    padding: 12,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#e1e5e9',
-  },
-  paymentInfoText: {
-    marginLeft: 8,
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-  },
-  carrierEstimatesContainer: {
-    marginTop: 16,
-    padding: 16,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e1e5e9',
-  },
-  carrierEstimatesTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 12,
-  },
-  carrierEstimatesList: {
-    gap: 12,
-  },
-  carrierEstimateItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  carrierInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  carrierName: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#333',
-  },
-  carrierPrice: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#007AFF',
-  },
-  loadingEstimates: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 12,
-    gap: 8,
-  },
-  loadingEstimatesText: {
-    fontSize: 14,
-    color: '#666',
-  },
-  noEstimatesText: {
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
-    padding: 12,
-  },
-  paymentButton: {
-    backgroundColor: '#f8f9fa',
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e1e5e9',
-  },
-  paymentButtonText: {
-    fontSize: 16,
-    color: '#333',
-    fontWeight: '500',
-  },
-  notesInput: {
-    minHeight: 100,
-    textAlignVertical: 'top',
   },
   selectedPaymentMethodContent: {
     flexDirection: 'row',
@@ -998,24 +836,44 @@ const styles = StyleSheet.create({
   cardInfo: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   selectedCardText: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#333',
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1a1a1a',
   },
   cardExpiry: {
     backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: '#e1e5e9',
+    borderColor: '#e0e0e0',
   },
   cardExpiryText: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#666',
+    fontWeight: '500',
+  },
+  paymentButton: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 16,
+    padding: 18,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  paymentButtonText: {
+    fontSize: 15,
+    color: '#666',
+    fontWeight: '500',
+  },
+  notesInput: {
+    minHeight: 100,
+    textAlignVertical: 'top',
   },
   modalOverlay: {
     flex: 1,
@@ -1025,47 +883,49 @@ const styles = StyleSheet.create({
   },
   datePickerModal: {
     backgroundColor: '#fff',
-    borderRadius: 20,
+    borderRadius: 24,
     width: '90%',
     maxWidth: 400,
     padding: 20,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 8,
   },
   modalCalendar: {
-    marginTop: 20,
-    padding: 10,
+    marginTop: 16,
+    padding: 14,
     backgroundColor: '#f8f9fa',
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e1e5e9',
+    borderColor: '#e0e0e0',
   },
   monthHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 14,
   },
   monthNavButton: {
-    padding: 5,
+    padding: 6,
+    backgroundColor: '#f0f2ff',
+    borderRadius: 12,
   },
   monthTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
   dayHeaders: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    marginBottom: 10,
+    marginBottom: 14,
   },
   dayHeader: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#666',
-    fontWeight: '500',
+    fontWeight: '600',
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -1073,39 +933,39 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
   },
   calendarDay: {
-    width: '14.28%', // 7 days in a week
+    width: '14.28%',
     aspectRatio: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    marginVertical: 5,
-    borderRadius: 8,
+    marginVertical: 3,
+    borderRadius: 12,
   },
   calendarDaySelected: {
-    backgroundColor: '#007AFF',
-    borderColor: '#007AFF',
+    backgroundColor: '#434fa8',
+    borderColor: '#434fa8',
     borderWidth: 2,
   },
   calendarDayToday: {
-    backgroundColor: '#e0f2fe',
-    borderColor: '#007AFF',
+    backgroundColor: '#f0f2ff',
+    borderColor: '#434fa8',
     borderWidth: 2,
   },
   calendarDayOtherMonth: {
-    opacity: 0.5,
+    opacity: 0.4,
   },
   calendarDayPast: {
     opacity: 0.3,
   },
   calendarDayText: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
+    fontSize: 15,
+    color: '#1a1a1a',
+    fontWeight: '600',
   },
   calendarDayTextSelected: {
     color: '#fff',
   },
   calendarDayTextToday: {
-    color: '#007AFF',
+    color: '#434fa8',
   },
   calendarDayTextOtherMonth: {
     color: '#999',
@@ -1114,18 +974,18 @@ const styles = StyleSheet.create({
     color: '#ccc',
   },
   modalTimeOptions: {
-    marginTop: 20,
-    padding: 10,
+    marginTop: 16,
+    padding: 14,
     backgroundColor: '#f8f9fa',
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e1e5e9',
+    borderColor: '#e0e0e0',
   },
   modalTimeLabel: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 8,
-    fontWeight: '500',
+    fontSize: 15,
+    color: '#1a1a1a',
+    marginBottom: 10,
+    fontWeight: '600',
   },
   modalTimeButtons: {
     flexDirection: 'row',
@@ -1133,67 +993,98 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   modalTimeButton: {
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: '#e1e5e9',
-    marginVertical: 4,
+    borderColor: '#e0e0e0',
+    marginVertical: 3,
     marginHorizontal: 2,
   },
   modalTimeButtonSelected: {
-    backgroundColor: '#007AFF',
-    borderColor: '#007AFF',
+    backgroundColor: '#434fa8',
+    borderColor: '#434fa8',
   },
   modalTimeButtonText: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
+    fontSize: 13,
+    color: '#1a1a1a',
+    fontWeight: '600',
   },
   modalTimeButtonTextSelected: {
     color: '#fff',
   },
   modalDoneButton: {
-    backgroundColor: '#007AFF',
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: '#434fa8',
+    borderRadius: 16,
+    padding: 18,
     alignItems: 'center',
     marginTop: 20,
-    shadowColor: '#007AFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 6,
   },
   modalDoneButtonText: {
     color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '700',
   },
   datePickerButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#f8f9fa',
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 16,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#e1e5e9',
-    marginTop: 8,
+    borderColor: '#e0e0e0',
+    marginTop: 10,
   },
   datePickerContent: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 14,
   },
   datePickerText: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#333',
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1a1a1a',
   },
   datePickerSubtext: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#666',
-    marginTop: 2,
+    marginTop: 3,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 18,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a1a',
+  },
+  closeButton: {
+    padding: 6,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+  },
+  pageHeader: {
+    paddingTop: 60, // Add top padding to prevent cutoff
+    paddingBottom: 10,
+    paddingLeft: 26, // Match other screens alignment
+    backgroundColor: '#f8f9fa',
+    alignItems: 'flex-start',
+  },
+  pageTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
 }); 

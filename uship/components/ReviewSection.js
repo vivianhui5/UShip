@@ -137,11 +137,6 @@ export default function ReviewSection({
   if (reviewSubmitted && submittedReviewData) {
     return (
       <View style={styles.reviewContainer}>
-        <View style={styles.reviewHeader}>
-          <Ionicons name="star" size={18} color="#FFD700" />
-          <Text style={styles.reviewTitle}>Your Review</Text>
-        </View>
-        
         <View style={styles.ratingDisplay}>
           {[1, 2, 3, 4, 5].map((star) => (
             <Ionicons
@@ -165,11 +160,6 @@ export default function ReviewSection({
   if (reviewEligible) {
     return (
       <View style={styles.reviewContainer}>
-        <View style={styles.reviewHeader}>
-          <Ionicons name="star-outline" size={18} color="#007AFF" />
-          <Text style={styles.reviewTitle}>Rate this delivery</Text>
-        </View>
-        
         <Text style={styles.reviewSubtitle}>
           How was your experience with this delivery?
         </Text>
@@ -184,7 +174,7 @@ export default function ReviewSection({
               <Ionicons
                 name={star <= rating ? "star" : "star-outline"}
                 size={28}
-                color={star <= rating ? "#FFD700" : "#ccc"}
+                color={star <= rating ? "#FFD700" : "#e0e0e0"}
               />
             </TouchableOpacity>
           ))}
@@ -251,12 +241,17 @@ const styles = StyleSheet.create({
     color: '#666',
   },
   reviewContainer: {
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    padding: 0,
+    marginTop: 0,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   reviewHeader: {
     flexDirection: 'row',
@@ -270,50 +265,56 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   reviewSubtitle: {
-    fontSize: 12,
+    fontSize: 14,
     color: '#666',
-    marginBottom: 12,
+    marginBottom: 16,
+    textAlign: 'center',
   },
   starsContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   starButton: {
-    padding: 2,
-    marginHorizontal: 1,
+    padding: 4,
+    marginHorizontal: 4,
   },
   ratingLabel: {
     textAlign: 'center',
     fontSize: 14,
-    fontWeight: '500',
-    color: '#007AFF',
-    marginBottom: 12,
+    fontWeight: '600',
+    color: '#434fa8',
+    marginBottom: 16,
   },
   noteContainer: {
-    marginBottom: 12,
+    marginBottom: 16,
   },
   noteInput: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 6,
-    padding: 8,
-    fontSize: 12,
-    minHeight: 60,
+    borderColor: '#e0e0e0',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 14,
+    minHeight: 80,
     backgroundColor: '#fff',
   },
   noteCharCount: {
     textAlign: 'right',
-    fontSize: 10,
+    fontSize: 12,
     color: '#999',
-    marginTop: 2,
+    marginTop: 4,
   },
   submitButton: {
-    backgroundColor: '#007AFF',
-    borderRadius: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+    backgroundColor: '#434fa8',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
     alignItems: 'center',
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   submitButtonDisabled: {
     backgroundColor: '#ccc',
