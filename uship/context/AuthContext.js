@@ -71,6 +71,8 @@ export const AuthProvider = ({ children }) => {
 
   // Listen for auth state changes
   useEffect(() => {
+    console.log('🔧 Setting up auth state listener...');
+    
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       console.log('🔄 Auth state changed:', user ? `User: ${user.uid}` : 'No user');
       
@@ -94,6 +96,14 @@ export const AuthProvider = ({ children }) => {
         setProfileLoading(false);
       }
     });
+
+    // Check if there's already a user (persistence working)
+    const currentUser = auth.currentUser;
+    if (currentUser) {
+      console.log('✅ Found existing user from persistence:', currentUser.uid);
+    } else {
+      console.log('ℹ️ No existing user found - user will need to login');
+    }
 
     setLoading(false);
     return unsubscribe;
