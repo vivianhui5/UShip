@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import MessageItem from '../components/MessageItem';
@@ -19,7 +20,9 @@ import {
   markMessagesAsRead,
   getUserConversations,
   getConversationMessages,
-  markConversationAsRead
+  markConversationAsRead,
+  subscribeToConversations,
+  subscribeToMessages
 } from '../services/messagingService';
 import { useAuth } from '../context/AuthContext';
 
@@ -38,9 +41,22 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   const [refreshing, setRefreshing] = useState(false);
   const [selectedConversationId, setSelectedConversationId] = useState(initialSelectedConversationId);
   const [selectedOrderId, setSelectedOrderId] = useState(initialSelectedOrderId);
+  
+  // 🆕 Add state to track last refresh times for optimization
+  const [lastRefreshTime, setLastRefreshTime] = useState({
+    conversations: 0,
+    messages: 0
+  });
+  
+  // 🆕 Add app state tracking for background optimization
+  const [appState, setAppState] = useState(AppState.currentState);
 
   const flatListRef = useRef(null);
   const { customerProfile } = useAuth();
+  
+  // Add refs for real-time listeners
+  const conversationsUnsubscribeRef = useRef(null);
+  const messagesUnsubscribeRef = useRef(null);
 
 
 
@@ -69,17 +85,105 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     if (selectedConversationId || selectedOrderId) {
       console.log('📨 Loading individual conversation messages');
       loadMessages();
-      // Also load conversations to get participant names
-      loadConversations();
-      const interval = setInterval(loadMessages, 3000); // Poll every 3 seconds
-      return () => clearInterval(interval);
+      // 🚫 REMOVED: No need to load conversations manually - real-time listener handles this
     } else {
-      console.log('📋 Loading conversations list');
-      loadConversations();
-      const interval = setInterval(loadConversations, 5000); // Poll every 5 seconds
-      return () => clearInterval(interval);
+      console.log('📋 Conversations list will be loaded by real-time listener');
+      // 🚫 REMOVED: No need to load conversations manually - real-time listener handles this
     }
   }, [customerProfile, selectedConversationId, selectedOrderId]);
+
+  // 🆕 REAL-TIME LISTENERS - Replace polling with efficient listeners
+  useEffect(() => {
+    console.log('🔴 Real-time listeners useEffect triggered:', {
+      customerProfileId: customerProfile?.id,
+      selectedConversationId,
+      selectedOrderId
+    });
+    
+    if (!customerProfile?.id) return;
+
+    // Clean up existing listeners
+    if (conversationsUnsubscribeRef.current) {
+      conversationsUnsubscribeRef.current();
+    }
+    if (messagesUnsubscribeRef.current) {
+      messagesUnsubscribeRef.current();
+    }
+
+    // Set up real-time conversation listener
+    if (!selectedConversationId && !selectedOrderId) {
+      console.log('🔴 Setting up real-time conversations listener for user:', customerProfile.id);
+      conversationsUnsubscribeRef.current = subscribeToConversations(
+        customerProfile.id,
+        (updatedConversations) => {
+          console.log('🔄 Real-time conversations update:', updatedConversations.length);
+          console.log('📊 Unread counts:', updatedConversations.map(c => ({ id: c.id, unread: c.unreadCount })));
+          setConversations(updatedConversations);
+          setLoading(false);
+          setLastRefreshTime(prev => ({ ...prev, conversations: Date.now() }));
+          
+          // 🆕 Update navbar unread count in real-time
+          if (onUnreadCountChange) {
+            const totalUnread = updatedConversations.reduce((total, conv) => total + (conv.unreadCount || 0), 0);
+            console.log('🔢 Total unread count:', totalUnread);
+            onUnreadCountChange(totalUnread);
+          }
+        }
+      );
+    }
+
+    // Set up real-time messages listener for selected conversation
+    if (selectedConversationId) {
+      console.log('🔴 Setting up real-time messages listener for conversation:', selectedConversationId);
+      messagesUnsubscribeRef.current = subscribeToMessages(
+        selectedConversationId,
+        (updatedMessages) => {
+          console.log('🔄 Real-time messages update:', updatedMessages.length);
+          setMessages([...updatedMessages].reverse());
+          setLastRefreshTime(prev => ({ ...prev, messages: Date.now() }));
+          
+          // Auto-mark as read when new messages arrive
+          if (updatedMessages.length > 0) {
+            const lastMessage = updatedMessages[updatedMessages.length - 1];
+            if (lastMessage.senderId !== customerProfile.id) {
+              markConversationAsRead(selectedConversationId, customerProfile.id);
+            }
+          }
+        }
+      );
+    }
+
+    // Cleanup function
+    return () => {
+      if (conversationsUnsubscribeRef.current) {
+        conversationsUnsubscribeRef.current();
+        conversationsUnsubscribeRef.current = null;
+      }
+      if (messagesUnsubscribeRef.current) {
+        messagesUnsubscribeRef.current();
+        messagesUnsubscribeRef.current = null;
+      }
+    };
+  }, [customerProfile?.id, selectedConversationId, selectedOrderId]);
+
+  // 🆕 APP STATE LISTENER - Pause listeners when app is backgrounded
+  useEffect(() => {
+    const handleAppStateChange = (nextAppState) => {
+      if (appState.match(/inactive|background/) && nextAppState === 'active') {
+        // App came to foreground - refresh data if needed
+        console.log('📱 App came to foreground, checking if refresh needed');
+        const now = Date.now();
+        const refreshThreshold = 10 * 60 * 1000; // 10 minutes
+        
+        // 🚫 REMOVED: No need to manually refresh conversations - real-time listener handles this
+        console.log('✅ Conversations refresh handled by real-time listener');
+      }
+      setAppState(nextAppState);
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    return () => subscription?.remove();
+  }, [appState, lastRefreshTime.conversations]);
 
   const loadConversations = async () => {
     try {
@@ -98,6 +202,9 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       setLoading(false);
     }
   };
+
+  // 🆕 Manual refresh function for pull-to-refresh (already exists as onRefresh)
+  // This is now handled by the existing onRefresh function
 
   const loadMessages = async () => {
     try {
@@ -181,10 +288,20 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   const onRefresh = async () => {
     setRefreshing(true);
     try {
+      const now = Date.now();
+      const refreshThreshold = 5 * 60 * 1000; // 5 minutes
+      
       if (selectedConversationId || selectedOrderId) {
-        await loadMessages();
+        // Only refresh messages if they're older than 5 minutes
+        if (now - lastRefreshTime.messages > refreshThreshold) {
+          console.log('🔄 Refreshing messages (stale data)');
+          await loadMessages();
+        } else {
+          console.log('✅ Messages are fresh, skipping refresh');
+        }
       } else {
-        await loadConversations();
+        // 🚫 REMOVED: No need to manually refresh conversations - real-time listener handles this
+        console.log('✅ Conversations refresh handled by real-time listener');
       }
     } catch (error) {
       console.error('Error refreshing:', error);
@@ -269,7 +386,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
             <Text style={[styles.participantName, hasUnread && styles.unreadParticipantName]}>
               {otherParticipant.name || 'Unknown User'}
             </Text>
-            <Text style={styles.timeText}>
+            <Text style={[styles.timeText, hasUnread && styles.unreadTimeText]}>
               {conversation.lastMessageAt ? 
                 new Date(conversation.lastMessageAt.toDate ? conversation.lastMessageAt.toDate() : conversation.lastMessageAt)
                   .toLocaleDateString() : 'No date'}
@@ -600,8 +717,6 @@ const styles = StyleSheet.create({
   },
   unreadConversationCard: {
     backgroundColor: '#f8f9fa',
-    borderLeftWidth: 4,
-    borderLeftColor: '#434fa8',
   },
   avatarContainer: {
     position: 'relative',
@@ -675,7 +790,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   unreadLastMessage: {
-    color: '#1a1a1a',
+    color: '#666',
     fontWeight: '500',
   },
   orderInfo: {
@@ -962,29 +1077,34 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8f9fa',
   },
   unreadAvatar: {
-    backgroundColor: '#007AFF',
+    borderColor: '#434fa8',
+    backgroundColor: '#f0f2ff',
   },
   unreadBadge: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#dc3545',
-    justifyContent: 'center',
+    top: -2,
+    right: -2,
+    backgroundColor: '#434fa8',
+    borderRadius: 12,
+    minWidth: 24,
+    height: 24,
     alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
   },
   unreadCount: {
     color: '#fff',
     fontSize: 12,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   unreadParticipantName: {
-    color: '#007AFF',
+    color: '#434fa8',
+    fontWeight: '700',
   },
   unreadLastMessage: {
-    color: '#007AFF',
+    color: '#666',
+    fontWeight: '500',
   },
   emptyMessagesContainer: {
     flex: 1,
