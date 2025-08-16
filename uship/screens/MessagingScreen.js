@@ -69,6 +69,8 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     if (selectedConversationId || selectedOrderId) {
       console.log('📨 Loading individual conversation messages');
       loadMessages();
+      // Also load conversations to get participant names
+      loadConversations();
       const interval = setInterval(loadMessages, 3000); // Poll every 3 seconds
       return () => clearInterval(interval);
     } else {
@@ -79,47 +81,9 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     }
   }, [customerProfile, selectedConversationId, selectedOrderId]);
 
-  // Auto-scroll to bottom when messages change
-  useEffect(() => {
-    if (messages.length > 0 && flatListRef.current) {
-      console.log('📱 Auto-scrolling to bottom, messages count:', messages.length);
-      
-      // Use requestAnimationFrame for smoother scrolling
-      requestAnimationFrame(() => {
-        if (flatListRef.current) {
-          try {
-            flatListRef.current.scrollToEnd({ animated: true });
-            console.log('✅ Scrolled to bottom');
-          } catch (error) {
-            console.error('❌ Error scrolling to bottom:', error);
-          }
-        }
-      });
-    }
-  }, [messages]);
-
-  // Auto-scroll to bottom when conversation opens
-  useEffect(() => {
-    if (selectedConversationId || selectedOrderId) {
-      // Wait for messages to load and then scroll to bottom
-      const timer = setTimeout(() => {
-        if (flatListRef.current && messages.length > 0) {
-          try {
-            flatListRef.current.scrollToEnd({ animated: false });
-            console.log('✅ Scrolled to bottom when opening conversation');
-          } catch (error) {
-            console.error('❌ Error scrolling when opening conversation:', error);
-          }
-        }
-      }, 500); // Wait for messages to load
-      
-      return () => clearTimeout(timer);
-    }
-  }, [selectedConversationId, selectedOrderId, messages.length]);
-
   const loadConversations = async () => {
     try {
-      if (!customerProfile) {
+      if (!customerProfile?.id) {
         console.log('No customer profile available');
         return;
       }
@@ -137,7 +101,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
   const loadMessages = async () => {
     try {
-      if (!customerProfile) {
+      if (!customerProfile?.id) {
         console.log('No customer profile available');
         return;
       }
@@ -149,16 +113,20 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         console.log('Loading messages for conversation:', selectedConversationId);
         fetchedMessages = await getConversationMessages(selectedConversationId);
         // Mark conversation as read
-        await markConversationAsRead(selectedConversationId, customerProfile.id);
+        if (customerProfile?.id) {
+          await markConversationAsRead(selectedConversationId, customerProfile.id);
+        }
       } else if (selectedOrderId) {
         // Load messages by order ID (legacy support)
         console.log('Loading messages for order:', selectedOrderId);
         fetchedMessages = await getMessages(selectedOrderId);
         // Mark messages as read
-        await markMessagesAsRead(selectedOrderId, customerProfile.id);
+        if (customerProfile?.id) {
+          await markMessagesAsRead(selectedOrderId, customerProfile.id);
+        }
       }
       
-      setMessages(fetchedMessages);
+      setMessages([...fetchedMessages].reverse());
     } catch (error) {
       console.error('Error loading messages:', error);
     } finally {
@@ -168,45 +136,40 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
   const sendMessageToConversation = async () => {
     if (!newMessage.trim()) return;
+    
+    if (!customerProfile?.id) {
+      Alert.alert('Error', 'No customer profile available');
+      return;
+    }
 
     try {
       let messageData;
       
       if (selectedConversationId) {
-        // Send message to conversation
         messageData = {
           conversationId: selectedConversationId,
           senderId: customerProfile.id,
           senderName: customerProfile.username,
           message: newMessage.trim(),
+          messageType: 'text',
         };
       } else if (selectedOrderId) {
-        // Send message to order (legacy support)
         messageData = {
           orderId: selectedOrderId,
           senderId: customerProfile.id,
           senderName: customerProfile.username,
           message: newMessage.trim(),
+          messageType: 'text',
         };
-      } else {
+      }
+
+      if (!messageData) {
         Alert.alert('Error', 'No conversation or order selected');
         return;
       }
 
       await sendMessage(messageData);
       setNewMessage('');
-      
-      // Auto-scroll to bottom after sending message
-      setTimeout(() => {
-        if (flatListRef.current) {
-          try {
-            flatListRef.current.scrollToEnd({ animated: true });
-            console.log('✅ Scrolled to bottom after sending message');
-          } catch (error) {
-            console.error('❌ Error scrolling after sending message:', error);
-          }
-        }
-      }, 300);
       
       loadMessages(); // Reload messages after sending
     } catch (error) {
@@ -244,6 +207,10 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   };
 
   const renderMessageItem = ({ item: message }) => {
+    if (!customerProfile?.id) {
+      return null; // Don't render if no customer profile
+    }
+    
     const isMyMessage = message.senderId === customerProfile.id;
     
     return (
@@ -258,6 +225,10 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
 
   const renderConversationItem = ({ item: conversation }) => {
+    if (!customerProfile?.id) {
+      return null; // Don't render if no customer profile
+    }
+    
     const otherParticipant = conversation.participant1Id === customerProfile.id 
       ? {
           id: conversation.participant2Id,
@@ -333,12 +304,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         {/* Simple page title */}
         <View style={styles.pageHeader}>
           <Text style={styles.pageTitle}>Messages</Text>
-          <Text style={styles.pageSubtitle}>
-            {conversations.filter(c => c.unreadCount > 0).length > 0 
-              ? `${conversations.filter(c => c.unreadCount > 0).length} unread conversation${conversations.filter(c => c.unreadCount > 0).length === 1 ? '' : 's'}`
-              : 'All caught up'
-            }
-          </Text>
+
         </View>
         <View style={styles.contentContainer}>
           {conversations.length === 0 ? (
@@ -372,10 +338,18 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
   // Get conversation details for header
   const getConversationHeader = () => {
+    if (!customerProfile?.id) {
+      return 'Driver'; // Fallback if no customer profile
+    }
+    
     if (selectedConversationId) {
       // Find the conversation to get participant info
       const conversation = conversations.find(c => c.id === selectedConversationId);
       if (conversation) {
+        console.log('🔍 Customer profile ID:', customerProfile.id);
+        console.log('🔍 Participant 1 ID:', conversation.participant1Id);
+        console.log('🔍 Participant 2 ID:', conversation.participant2Id);
+        
         const otherParticipant = conversation.participant1Id === customerProfile.id 
           ? {
               name: conversation.participant2Name,
@@ -385,7 +359,11 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
               name: conversation.participant1Name,
               email: conversation.participant1Email
             };
-        return otherParticipant.name || 'Unknown User';
+        
+        console.log('🔍 Other participant:', otherParticipant);
+        const conversationName = `${otherParticipant.name || 'Driver'}`;
+        console.log('🔍 Final conversation name:', conversationName);
+        return conversationName;
       }
     }
     
@@ -406,10 +384,58 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     return 'Delivery conversation';
   };
 
+  const getConversationName = () => {
+    if (!customerProfile?.id) {
+      return 'Driver'; // Fallback if no customer profile
+    }
+    
+    // Debug: log what we have
+    console.log('🔍 Getting conversation name:', {
+      selectedConversationId,
+      conversationsCount: conversations.length,
+      routeParams: route?.params
+    });
+    
+    if (selectedConversationId) {
+      const conversation = conversations.find(c => c.id === selectedConversationId);
+      console.log('🔍 Found conversation:', conversation);
+      
+      if (conversation) {
+        console.log('🔍 Customer profile ID:', customerProfile.id);
+        console.log('🔍 Participant 1 ID:', conversation.participant1Id);
+        console.log('🔍 Participant 2 ID:', conversation.participant2Id);
+        
+        const otherParticipant = conversation.participant1Id === customerProfile.id 
+          ? {
+              name: conversation.participant2Name,
+              email: conversation.participant2Email
+            }
+          : {
+              name: conversation.participant1Name,
+              email: conversation.participant1Email
+            };
+        
+        console.log('🔍 Other participant:', otherParticipant);
+        const conversationName = `${otherParticipant.name || 'Driver'}`;
+        console.log('🔍 Final conversation name:', conversationName);
+        return conversationName;
+      }
+    }
+    
+    // Fallback to route params
+    const driverName = route?.params?.driverName;
+    if (driverName) {
+      return `${driverName}`;
+    }
+    
+    return 'Driver';
+  };
+
   // Show individual conversation messages
   return (
     <View style={styles.container}>
-      {/* Simple page title with back button */}
+      {console.log('🎯 Rendering conversation view with:', { selectedConversationId, selectedOrderId, messagesLength: messages.length })}
+      {/* Conversation Header */}
       <View style={styles.pageHeader}>
         <TouchableOpacity 
           style={styles.backButton}
@@ -423,7 +449,9 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
           <Ionicons name="chevron-back" size={24} color="#434fa8" />
         </TouchableOpacity>
         <View style={styles.headerInfo}>
-          <Text style={styles.pageTitle}>{getConversationHeader()}</Text>
+          <Text style={styles.pageTitle}>
+            {getConversationName() || `Chat with ${route?.params?.driverName || 'Driver'}` || 'Loading conversation...'}
+          </Text>
           <Text style={styles.pageSubtitle}>{getConversationSubtitle()}</Text>
         </View>
       </View>
@@ -436,27 +464,27 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
             <Text style={styles.emptySubtext}>Start chatting with {getConversationHeader()}</Text>
           </View>
         ) : (
-          <>
-            <FlatList
-              ref={flatListRef}
-              data={messages}
-              keyExtractor={(item) => item.id}
-              renderItem={renderMessageItem}
-              style={styles.messagesList}
-              contentContainerStyle={styles.messagesContent}
-              showsVerticalScrollIndicator={false}
-              keyboardDismissMode="on-drag"
-              keyboardShouldPersistTaps="handled"
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={onRefresh}
-                  tintColor="#434fa8"
-                  colors={["#434fa8"]}
-                />
-              }
-            />
-          </>
+          <FlatList
+            key={`${selectedConversationId || selectedOrderId}-${messages.length}`}
+            ref={flatListRef}
+            data={messages}
+            keyExtractor={(item) => item.id}
+            renderItem={renderMessageItem}
+            style={styles.messagesList}
+            contentContainerStyle={styles.messagesContent}
+            showsVerticalScrollIndicator={false}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            inverted={true}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor="#434fa8"
+                colors={["#434fa8"]}
+              />
+            }
+          />
         )}
       </View>
 
@@ -466,7 +494,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
           <View style={styles.inputWrapper}>
             <TextInput
               style={styles.messageInput}
-              placeholder="Message"
+              placeholder="Type a message..."
               placeholderTextColor="#999"
               value={newMessage}
               onChangeText={setNewMessage}
@@ -732,55 +760,45 @@ const styles = StyleSheet.create({
     color: '#666',
   },
   inputContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 16,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 16, // Account for safe area
-    borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
     backgroundColor: '#fff',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 8,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 16, // Account for safe area
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    flex: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 24,
+    marginHorizontal: 8,
   },
   messageInput: {
     flex: 1,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    borderRadius: 24,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    marginRight: 12,
-    maxHeight: 100,
     fontSize: 16,
-    backgroundColor: '#f8f9fa',
-    color: '#1a1a1a',
+    color: '#333',
+    maxHeight: 100,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    backgroundColor: 'transparent',
+    borderRadius: 20,
+    marginRight: 8,
   },
   sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#434fa8',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#434fa8',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.3,
     shadowRadius: 4,
-    elevation: 2,
+    elevation: 4,
   },
   sendButtonDisabled: {
-    backgroundColor: '#e0e0e0',
-    shadowOpacity: 0,
+    backgroundColor: '#ccc',
   },
   systemMessageContainer: {
     alignItems: 'center',
@@ -1017,7 +1035,7 @@ const styles = StyleSheet.create({
     padding: 8,
     marginRight: 12,
     borderRadius: 20,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: 'transparent',
   },
   headerInfo: {
     flex: 1,
@@ -1029,15 +1047,58 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   pageSubtitle: {
-    fontSize: 14,
+    fontSize: 16,
     color: '#666',
     lineHeight: 18,
   },
   pageHeader: {
     paddingHorizontal: 26,
     paddingTop: Platform.OS === 'ios' ? 60 : 16,
-    paddingBottom: 16,
+    paddingBottom: 20,
+    backgroundColor: 'transparent',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  backButton: {
+    padding: 8,
+    marginRight: 12,
+    borderRadius: 20,
+    backgroundColor: 'transparent',
+  },
+  headerInfo: {
+    flex: 1,
+  },
+
+  inputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#fff',
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  messageInput: {
+    flex: 1,
+    fontSize: 16,
+    color: '#333',
+    maxHeight: 100,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     backgroundColor: '#f8f9fa',
+    borderRadius: 20,
+    marginRight: 12,
+  },
+  sendButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#434fa8',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sendButtonDisabled: {
+    backgroundColor: '#ccc',
   },
 
 }); 

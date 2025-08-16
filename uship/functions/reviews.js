@@ -231,12 +231,15 @@ exports.getDriverReviews = onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       logger.info("🚀 getDriverReviews function called");
-      
-      const decodedToken = await verifyAuthToken(req);
+
+      await verifyAuthToken(req);
       logger.info("✅ Auth token verified");
 
       const {driverId, limit = 10, offset = 0} = req.query;
-      logger.info(`📋 Query params: driverId=${driverId}, limit=${limit}, offset=${offset}`);
+      logger.info(
+          `📋 Query params: driverId=${driverId}, ` +
+          `limit=${limit}, offset=${offset}`,
+      );
 
       if (!driverId) {
         logger.error("❌ No driverId provided");
@@ -336,12 +339,12 @@ exports.getDriverReviews = onRequest(async (req, res) => {
           hasMore: reviews.length === limitNum, // Simple pagination check
         },
       };
-      
+
       logger.info("📤 Sending response:", {
         reviewCount: reviews.length,
-        driverStats: responseData.stats
+        driverStats: responseData.stats,
       });
-      
+
       res.json(responseData);
     } catch (error) {
       logger.error("Error fetching driver reviews:", error);

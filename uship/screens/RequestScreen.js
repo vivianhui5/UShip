@@ -2,11 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AddressInput from '../components/AddressInput';
-import ShippingEstimates from '../components/ShippingEstimates';
 import PaymentMethodsModal from '../components/PaymentMethodsModal';
 import { createOrder } from '../services/orderServiceNew';
+import { getCustomerPaymentMethods } from '../services/paymentServiceNew';
 import { useAuth } from '../context/AuthContext';
-import { getShippingEstimates, canFetchEstimates } from '../services/shippingServiceNew';
+
 import { getCoordinatesWithCache } from '../utils/distanceUtilsNew';
 
 export default function RequestScreen({ navigation }) {
@@ -33,12 +33,36 @@ export default function RequestScreen({ navigation }) {
   };
   
   const [selectedDate, setSelectedDate] = useState(getTwoDaysFromNow());
-  const [carrierEstimates, setCarrierEstimates] = useState([]);
-  const [loadingEstimates, setLoadingEstimates] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(null);
   const [loading, setLoading] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+
+  // Load default payment method when component mounts
+  useEffect(() => {
+    if (customerProfile?.stripeCustomerId) {
+      loadDefaultPaymentMethod();
+    }
+  }, [customerProfile?.stripeCustomerId]);
+
+  const loadDefaultPaymentMethod = async () => {
+    try {
+      const methods = await getCustomerPaymentMethods(customerProfile.stripeCustomerId);
+      if (methods && methods.length > 0) {
+        // Find the default payment method
+        const defaultMethod = methods.find(method => method.isDefault);
+        if (defaultMethod) {
+          console.log('Auto-selecting default payment method:', defaultMethod);
+          setSelectedPaymentMethod(defaultMethod);
+        }
+      }
+    } catch (error) {
+      console.error('Error loading default payment method:', error);
+      // Don't show error to user, just log it
+    }
+  };
 
   // Function to calculate estimated price
   const calculateEstimatedPrice = () => {
@@ -48,39 +72,21 @@ export default function RequestScreen({ navigation }) {
     return Math.max(basePrice + weightMultiplier, 25);
   };
 
-  // Fetch shipping estimates when form data changes
-  useEffect(() => {
-    const fetchEstimates = async () => {
-      if (!canFetchEstimates(formData)) {
-        setCarrierEstimates([]);
-        return;
-      }
+  // Function to check if all required fields are completed
+  const isFormComplete = () => {
+    return (
+      formData.pickupAddress?.trim() &&
+      formData.destinationAddress?.trim() &&
+      formData.length?.trim() &&
+      formData.width?.trim() &&
+      formData.height?.trim() &&
+      formData.weight?.trim() &&
+      formData.bidPrice?.trim() &&
+      selectedPaymentMethod
+    );
+  };
 
-      setLoadingEstimates(true);
-      try {
-        const estimates = await getShippingEstimates({
-          fromAddress: formData.pickupAddress,
-          toAddress: formData.destinationAddress,
-          parcel: {
-            length: parseFloat(formData.length) || 12,
-            width: parseFloat(formData.width) || 12,
-            height: parseFloat(formData.height) || 6,
-            weight: parseFloat(formData.weight) || 1
-          }
-        });
-        setCarrierEstimates(estimates);
-      } catch (error) {
-        console.error('Error fetching shipping estimates:', error);
-        setCarrierEstimates([]);
-      } finally {
-        setLoadingEstimates(false);
-      }
-    };
 
-    // Debounce the API call to avoid too many requests
-    const timeoutId = setTimeout(fetchEstimates, 1000);
-    return () => clearTimeout(timeoutId);
-  }, [formData.pickupAddress, formData.destinationAddress, formData.weight, formData.length, formData.width, formData.height]);
 
   const handleSubmit = async () => {
     if (!customerProfile) {
@@ -88,8 +94,76 @@ export default function RequestScreen({ navigation }) {
       return;
     }
 
-    if (!formData.pickupAddress || !formData.destinationAddress) {
-      Alert.alert('Error', 'Please fill in pickup and destination addresses');
+    // Validate all required fields
+    if (!formData.pickupAddress || !formData.pickupAddress.trim()) {
+      Alert.alert('Required Field', 'Please enter the pickup address');
+      return;
+    }
+
+    if (!formData.destinationAddress || !formData.destinationAddress.trim()) {
+      Alert.alert('Required Field', 'Please enter the destination address');
+      return;
+    }
+
+    if (!formData.length || !formData.length.trim()) {
+      Alert.alert('Required Field', 'Please enter the package length');
+      return;
+    }
+
+    if (!formData.width || !formData.width.trim()) {
+      Alert.alert('Required Field', 'Please enter the package width');
+      return;
+    }
+
+    if (!formData.height || !formData.height.trim()) {
+      Alert.alert('Required Field', 'Please enter the package height');
+      return;
+    }
+
+    if (!formData.weight || !formData.weight.trim()) {
+      Alert.alert('Required Field', 'Please enter the package weight');
+      return;
+    }
+
+    if (!formData.bidPrice || !formData.bidPrice.trim()) {
+      Alert.alert('Required Field', 'Please enter your bid price');
+      return;
+    }
+
+    if (!selectedPaymentMethod) {
+      Alert.alert('Required Field', 'Please select a payment method');
+      return;
+    }
+
+    // Validate numeric values
+    const length = parseFloat(formData.length);
+    const width = parseFloat(formData.width);
+    const height = parseFloat(formData.height);
+    const weight = parseFloat(formData.weight);
+    const bidPrice = parseFloat(formData.bidPrice);
+
+    if (isNaN(length) || length <= 0) {
+      Alert.alert('Invalid Input', 'Please enter a valid length greater than 0');
+      return;
+    }
+
+    if (isNaN(width) || width <= 0) {
+      Alert.alert('Invalid Input', 'Please enter a valid width greater than 0');
+      return;
+    }
+
+    if (isNaN(height) || height <= 0) {
+      Alert.alert('Invalid Input', 'Please enter a valid height greater than 0');
+      return;
+    }
+
+    if (isNaN(weight) || weight <= 0) {
+      Alert.alert('Invalid Input', 'Please enter a valid weight greater than 0');
+      return;
+    }
+
+    if (isNaN(bidPrice) || bidPrice <= 0) {
+      Alert.alert('Invalid Input', 'Please enter a valid bid price greater than 0');
       return;
     }
 
@@ -190,7 +264,7 @@ export default function RequestScreen({ navigation }) {
       </View>
       
       <View style={styles.inputGroup}>
-        <Text style={styles.label}>Bid Price ($)</Text>
+        <Text style={styles.label}>Bid Price ($) *</Text>
         <View style={styles.inputWrapper}>
           <Ionicons name="wallet" size={20} color="#434fa8" style={styles.inputIcon} />
           <TextInput
@@ -202,11 +276,6 @@ export default function RequestScreen({ navigation }) {
           />
         </View>
       </View>
-
-      <ShippingEstimates 
-        estimates={carrierEstimates}
-        loading={loadingEstimates}
-      />
 
       <View style={styles.inputGroup}>
         <Text style={styles.label}>Delivery Deadline</Text>
@@ -257,7 +326,7 @@ export default function RequestScreen({ navigation }) {
         <View style={styles.iconContainer}>
           <Ionicons name="card" size={20} color="#434fa8" />
         </View>
-        <Text style={styles.sectionTitle}>Payment Method</Text>
+        <Text style={styles.sectionTitle}>Payment Method *</Text>
       </View>
       <TouchableOpacity 
         style={[styles.paymentButton, selectedPaymentMethod && styles.selectedPaymentMethod]}
@@ -276,6 +345,7 @@ export default function RequestScreen({ navigation }) {
                 {selectedPaymentMethod.expMonth?.toString().padStart(2, '0')}/{selectedPaymentMethod.expYear}
               </Text>
             </View>
+
           </View>
         ) : (
           <Text style={styles.paymentButtonText}>Select Payment Method</Text>
@@ -292,7 +362,17 @@ export default function RequestScreen({ navigation }) {
   const renderPaymentMethodModal = () => (
     <PaymentMethodsModal
       visible={showPaymentModal}
-      onClose={() => setShowPaymentModal(false)}
+      onClose={() => {
+        setShowPaymentModal(false);
+        // Refresh default payment method in case user changed it
+        if (customerProfile?.stripeCustomerId) {
+          loadDefaultPaymentMethod();
+        }
+      }}
+      onOpen={() => {
+        // Clear selected payment method when modal opens to ensure fresh state
+        setSelectedPaymentMethod(null);
+      }}
       customerId={customerProfile?.stripeCustomerId}
       onSelectPaymentMethod={(paymentMethod) => {
         console.log('Selected payment method:', paymentMethod);
@@ -311,6 +391,11 @@ export default function RequestScreen({ navigation }) {
         </View>
         
         <View style={styles.formContainer}>
+          {/* Required Fields Note */}
+          <View style={styles.requiredNote}>
+            <Text style={styles.requiredNoteText}>* Required fields</Text>
+          </View>
+          
           {/* Address Section */}
           <View style={[styles.section, styles.addressSection]}>
             <View style={styles.sectionHeader}>
@@ -320,29 +405,31 @@ export default function RequestScreen({ navigation }) {
               <Text style={styles.sectionTitle}>Addresses</Text>
             </View>
             
-            <AddressInput
-              label="Pickup Address"
-              value={formData.pickupAddress}
-              onChangeText={(text) => setFormData({...formData, pickupAddress: text})}
-              onSelectAddress={(place) => {
-                console.log('Selected pickup address:', place);
-                setFormData({...formData, pickupAddress: place.formatted_address});
-              }}
-              placeholder="Enter pickup address"
-              icon="location"
-            />
+            <View style={styles.addressInputsContainer}>
+              <AddressInput
+                label="Pickup Address *"
+                value={formData.pickupAddress}
+                onChangeText={(text) => setFormData({...formData, pickupAddress: text})}
+                onSelectAddress={(place) => {
+                  console.log('Selected pickup address:', place);
+                  setFormData({...formData, pickupAddress: place.formatted_address});
+                }}
+                placeholder="Enter pickup address"
+                icon="location"
+              />
 
-            <AddressInput
-              label="Destination Address"
-              value={formData.destinationAddress}
-              onChangeText={(text) => setFormData({...formData, destinationAddress: text})}
-              onSelectAddress={(place) => {
-                console.log('Selected destination address:', place);
-                setFormData({...formData, destinationAddress: place.formatted_address});
-              }}
-              placeholder="Enter destination address"
-              icon="pin"
-            />
+              <AddressInput
+                label="Destination Address *"
+                value={formData.destinationAddress}
+                onChangeText={(text) => setFormData({...formData, destinationAddress: text})}
+                onSelectAddress={(place) => {
+                  console.log('Selected destination address:', place);
+                  setFormData({...formData, destinationAddress: place.formatted_address});
+                }}
+                placeholder="Enter destination address"
+                icon="pin"
+              />
+            </View>
           </View>
 
           {/* Package Details Section */}
@@ -355,45 +442,45 @@ export default function RequestScreen({ navigation }) {
             </View>
             
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Dimensions (inches)</Text>
+              <Text style={styles.label}>Dimensions (inches) *</Text>
               <View style={styles.dimensionsContainer}>
                 <View style={styles.dimensionInput}>
                   <Text style={styles.dimensionLabel}>L</Text>
-                  <TextInput
+                <TextInput
                     style={styles.dimensionTextInput}
-                    placeholder="Length"
-                    keyboardType="numeric"
-                    value={formData.length}
-                    onChangeText={(text) => setFormData({...formData, length: text})}
-                  />
+                  placeholder="Length"
+                  keyboardType="numeric"
+                  value={formData.length}
+                  onChangeText={(text) => setFormData({...formData, length: text})}
+                />
                 </View>
                 <Text style={styles.dimensionSeparator}>×</Text>
                 <View style={styles.dimensionInput}>
                   <Text style={styles.dimensionLabel}>W</Text>
-                  <TextInput
+                <TextInput
                     style={styles.dimensionTextInput}
-                    placeholder="Width"
-                    keyboardType="numeric"
-                    value={formData.width}
-                    onChangeText={(text) => setFormData({...formData, width: text})}
-                  />
+                  placeholder="Width"
+                  keyboardType="numeric"
+                  value={formData.width}
+                  onChangeText={(text) => setFormData({...formData, width: text})}
+                />
                 </View>
                 <Text style={styles.dimensionSeparator}>×</Text>
                 <View style={styles.dimensionInput}>
                   <Text style={styles.dimensionLabel}>H</Text>
-                  <TextInput
+                <TextInput
                     style={styles.dimensionTextInput}
-                    placeholder="Height"
-                    keyboardType="numeric"
-                    value={formData.height}
-                    onChangeText={(text) => setFormData({...formData, height: text})}
-                  />
+                  placeholder="Height"
+                  keyboardType="numeric"
+                  value={formData.height}
+                  onChangeText={(text) => setFormData({...formData, height: text})}
+                />
                 </View>
               </View>
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Weight (lbs)</Text>
+              <Text style={styles.label}>Weight (lbs) *</Text>
               <View style={styles.inputWrapper}>
                 <TextInput
                   style={styles.input}
@@ -433,14 +520,54 @@ export default function RequestScreen({ navigation }) {
           {/* Payment Method Section */}
           {renderPaymentMethodSection()}
 
+          {/* Terms and Conditions Section */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.iconContainer}>
+                <Ionicons name="shield-checkmark" size={20} color="#434fa8" />
+              </View>
+              <Text style={styles.sectionTitle}>Terms & Conditions</Text>
+            </View>
+            
+            <View style={styles.termsContainer}>
+              <TouchableOpacity
+                style={styles.termsButton}
+                onPress={() => setShowTermsModal(true)}
+              >
+                <Text style={styles.termsButtonText}>View Full Terms</Text>
+              </TouchableOpacity>
+              
+              <View style={styles.agreementContainer}>
+                <TouchableOpacity
+                  style={styles.checkboxContainer}
+                  onPress={() => setAgreedToTerms(!agreedToTerms)}
+                >
+                  <View style={[styles.checkbox, agreedToTerms && styles.checkboxChecked]}>
+                    {agreedToTerms && (
+                      <Ionicons name="checkmark" size={16} color="#fff" />
+                    )}
+                  </View>
+                  <Text style={styles.agreementText}>
+                    I agree to the terms and conditions
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+
           {/* Submit Button */}
           <TouchableOpacity 
-            style={[styles.submitButton, loading && styles.submitButtonDisabled]}
+            style={[styles.submitButton, (!isFormComplete() || !agreedToTerms || loading) && styles.submitButtonDisabled]}
             onPress={handleSubmit}
-            disabled={loading}
+            disabled={!isFormComplete() || !agreedToTerms || loading}
           >
             {loading ? (
               <ActivityIndicator color="#fff" size="small" />
+            ) : !isFormComplete() ? (
+              <>
+                <Ionicons name="car" size={24} color="#fff" />
+                <Text style={styles.submitButtonText}>Complete Required Fields</Text>
+              </>
             ) : (
               <>
                 <Ionicons name="car" size={24} color="#fff" />
@@ -454,6 +581,97 @@ export default function RequestScreen({ navigation }) {
       {/* Payment Method Modal */}
       {renderPaymentMethodModal()}
       
+      {/* Terms and Conditions Modal */}
+      <Modal
+        visible={showTermsModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowTermsModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.termsModal}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Terms & Conditions</Text>
+              <TouchableOpacity 
+                style={styles.closeButton}
+                onPress={() => setShowTermsModal(false)}
+              >
+                <Ionicons name="close" size={24} color="#666" />
+              </TouchableOpacity>
+            </View>
+            
+            <ScrollView 
+              style={styles.termsContent} 
+              showsVerticalScrollIndicator={true}
+              contentContainerStyle={styles.termsContentContainer}
+            >
+              <View style={styles.termsSection}>
+                <Text style={styles.termsSectionTitle}>1. Prohibited Items</Text>
+                <Text style={styles.termsText}>
+                  Customers may not send the following items through BoxRides:
+                </Text>
+                <Text style={styles.termsText}>
+                  • <Text style={styles.highlightText}>Illegal goods</Text>: narcotics, controlled substances, counterfeit items, stolen property.
+                </Text>
+                <Text style={styles.termsText}>
+                  • <Text style={styles.highlightText}>Dangerous goods</Text>: explosives, firearms, ammunition, fireworks, flammable liquids, toxic or corrosive substances.
+                </Text>
+                <Text style={styles.termsText}>
+                  • <Text style={styles.highlightText}>Perishable items</Text>: raw food, live animals, plants, or anything requiring refrigeration.
+                </Text>
+                <Text style={styles.termsText}>
+                  • <Text style={styles.highlightText}>Hazardous materials</Text>: chemicals, batteries not packaged for safe transit, pressurized gases.
+                </Text>
+                <Text style={styles.termsText}>
+                  • <Text style={styles.highlightText}>High-value or irreplaceable items</Text>: cash, checks, jewelry, precious metals, antiques, artwork, or sensitive electronics unless properly insured.
+                </Text>
+                <Text style={styles.termsText}>
+                  • <Text style={styles.highlightText}>Personal data or documents</Text>: passports, government IDs, birth certificates, credit cards, or other sensitive records.
+                </Text>
+              </View>
+
+              <View style={styles.termsSection}>
+                <Text style={styles.termsSectionTitle}>2. Packaging Responsibility</Text>
+                <Text style={styles.termsText}>
+                  Customers are solely responsible for ensuring that items are securely packaged, sealed, and labeled to withstand normal transport conditions. BoxRides is not liable for damage caused by inadequate packaging.
+                </Text>
+              </View>
+
+              <View style={styles.termsSection}>
+                <Text style={styles.termsSectionTitle}>3. Liability Limitations</Text>
+                <Text style={styles.termsText}>
+                  BoxRides acts only as a platform connecting drivers and customers. Drivers are independent contractors, not employees.
+                </Text>
+                <Text style={styles.termsText}>
+                  BoxRides is not liable for loss, damage, theft, or delay of items, except as required by applicable law.
+                </Text>
+                <Text style={styles.termsText}>
+                  Maximum liability for any shipment, if applicable, will not exceed $100 or the declared value of the item (whichever is less) unless additional insurance is purchased.
+                </Text>
+                <Text style={styles.termsText}>
+                  Customers assume all risk for prohibited shipments. If prohibited items are discovered, BoxRides may cancel the delivery, report to authorities, and/or ban the customer's account.
+                </Text>
+              </View>
+
+              <View style={styles.termsSection}>
+                <Text style={styles.termsSectionTitle}>4. Driver Discretion</Text>
+                <Text style={styles.termsText}>
+                  Drivers may refuse to accept any package they reasonably believe is unsafe, prohibited, or improperly packaged.
+                </Text>
+              </View>
+
+              <View style={styles.termsSection}>
+                <Text style={styles.termsSectionTitle}>5. Compliance</Text>
+                <Text style={styles.termsText}>
+                  Customers agree to comply with all applicable laws and regulations governing shipments, including export controls and local delivery rules.
+                </Text>
+              </View>
+            </ScrollView>
+
+          </View>
+        </View>
+      </Modal>
+
       {/* Date Picker Modal */}
       <Modal
         visible={showDatePicker}
@@ -640,18 +858,7 @@ export default function RequestScreen({ navigation }) {
         </View>
       </Modal>
 
-      {/* Floating Suggestions Container */}
-      <Modal
-        visible={false} // This will be controlled by AddressInput component
-        transparent={true}
-        animationType="none"
-      >
-        <View style={styles.suggestionsOverlay}>
-          <View style={styles.suggestionsContainer}>
-            {/* Suggestions will be rendered here by AddressInput */}
-          </View>
-        </View>
-      </Modal>
+      {/* AddressInput now handles its own suggestions modal */}
     </View>
   );
 }
@@ -790,29 +997,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginLeft: 12,
   },
-  suggestionsOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-start',
-    alignItems: 'center',
-  },
-  suggestionsContainer: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    width: '90%',
-    maxHeight: 200,
-    marginTop: 100,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 8,
-  },
+  // AddressInput now handles its own suggestions modal
   addressSection: {
     position: 'relative',
     zIndex: 100,
     marginBottom: 24,
     overflow: 'visible',
+  },
+  addressInputsContainer: {
+    gap: 16,
+    position: 'relative',
   },
   loadingContainer: {
     alignItems: 'center',
@@ -850,12 +1044,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: '#e0e0e0',
+    marginRight: 20,
   },
   cardExpiryText: {
     fontSize: 13,
     color: '#666',
     fontWeight: '500',
   },
+
   paymentButton: {
     backgroundColor: '#f8f9fa',
     borderRadius: 16,
@@ -1061,7 +1257,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 18,
+    paddingTop: 15,
     paddingBottom: 14,
+    paddingHorizontal: 24,
     borderBottomWidth: 1,
     borderBottomColor: '#f0f0f0',
   },
@@ -1086,5 +1284,147 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
     color: '#1a1a1a',
+  },
+  requiredNote: {
+    paddingHorizontal: 26,
+    paddingVertical: 12,
+    backgroundColor: '#f0f2ff',
+    borderRadius: 12,
+    marginBottom: 16,
+    marginHorizontal: 16,
+  },
+  requiredNoteText: {
+    fontSize: 14,
+    color: '#434fa8',
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  
+  // Terms and Conditions Styles
+  termsContainer: {
+    gap: 16,
+  },
+  termsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  termsIconContainer: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#f0f2ff',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  termsHeaderText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a1a',
+  },
+  termsButton: {
+    backgroundColor: '#434fa8',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  termsButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  agreementContainer: {
+    marginTop: 8,
+  },
+  checkboxContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#434fa8',
+    backgroundColor: 'transparent',
+    marginRight: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: '#434fa8',
+  },
+  agreementText: {
+    fontSize: 15,
+    color: '#1a1a1a',
+    fontWeight: '500',
+  },
+  
+  // Terms Modal Styles
+  termsModal: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    width: '90%',
+    height: '85%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 12,
+  },
+  termsContent: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingBottom: 20,
+  },
+  termsContentContainer: {
+    paddingBottom: 20,
+  },
+  termsSection: {
+    marginBottom: 24,
+  },
+  termsSectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 12,
+  },
+  termsText: {
+    fontSize: 15,
+    color: '#333',
+    lineHeight: 22,
+    marginBottom: 8,
+  },
+  highlightText: {
+    fontWeight: '700',
+    color: '#dc2626',
+  },
+  termsModalFooter: {
+    padding: 24,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  termsModalButton: {
+    backgroundColor: '#434fa8',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  termsModalButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
   },
 }); 

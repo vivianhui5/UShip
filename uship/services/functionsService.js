@@ -7,9 +7,18 @@ let FUNCTIONS_BASE_URL = 'https://us-central1-uship-4a210.cloudfunctions.net';
 const getAuthToken = async () => {
   const user = auth.currentUser;
   if (!user) {
+    console.error('Auth state:', { currentUser: !!user, uid: user?.uid });
     throw new Error('User not authenticated');
   }
-  return await user.getIdToken();
+  
+  try {
+    const token = await user.getIdToken();
+    console.log('Auth token obtained successfully, length:', token.length);
+    return token;
+  } catch (error) {
+    console.error('Error getting auth token:', error);
+    throw new Error(`Failed to get auth token: ${error.message}`);
+  }
 };
 
 // Helper function to make authenticated API calls to Firebase Functions
@@ -53,12 +62,24 @@ export const createPaymentIntent = async (amount, orderId, paymentMethodId = nul
   return await callFunction('createPaymentIntent', { amount, orderId, paymentMethodId });
 };
 
-export const addPaymentMethod = async (paymentMethodId) => {
-  return await callFunction('addPaymentMethod', { paymentMethodId });
+export const createSetupIntent = async () => {
+  return await callFunction('createSetupIntent', {});
+};
+
+export const addPaymentMethod = async (paymentMethodId, cardData = null) => {
+  if (cardData) {
+    return await callFunction('addPaymentMethod', { cardData });
+  } else {
+    return await callFunction('addPaymentMethod', { paymentMethodId });
+  }
 };
 
 export const getCustomerPaymentMethods = async () => {
   return await callFunction('getPaymentMethods', {}, 'GET');
+};
+
+export const setDefaultPaymentMethod = async (paymentMethodId) => {
+  return await callFunction('setDefaultPaymentMethod', { paymentMethodId });
 };
 
 export const deletePaymentMethod = async (paymentMethodId) => {
@@ -69,15 +90,7 @@ export const processDeliveryPayment = async (orderId, paymentMethodId, amount) =
   return await callFunction('processOrderPayment', { orderId, paymentMethodId, amount });
 };
 
-// ===== SHIPPING FUNCTIONS =====
 
-export const getShippingEstimates = async (shipmentData) => {
-  return await callFunction('getShippingRates', {
-    fromAddress: shipmentData.fromAddress,
-    toAddress: shipmentData.toAddress,
-    parcel: shipmentData.parcel
-  });
-};
 
 // ===== ORDER MANAGEMENT FUNCTIONS =====
 

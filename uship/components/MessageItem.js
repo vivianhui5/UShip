@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, Dimensions } from 'react-native';
 import { formatTime } from '../utils/dateUtils';
+
+const { width: screenWidth } = Dimensions.get('window');
 
 const MessageItem = ({ 
   message, 
@@ -12,6 +14,7 @@ const MessageItem = ({
   const isSystemMessage = message.senderId === 'system';
   const isNegotiationMessage = message.messageType === 'negotiation';
   const isNegotiationResponse = message.messageType === 'negotiation_response';
+  const isPhotoMessage = message.messageType === 'photo' || message.messageType === 'delivery_completion';
   
   // System messages appear in the center
   if (isSystemMessage) {
@@ -22,6 +25,58 @@ const MessageItem = ({
             {message.message}
           </Text>
           <Text style={styles.systemMessageTime}>
+            {formatTime(message.createdAt)}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  // Photo messages (including delivery completion)
+  if (isPhotoMessage && (message.photoDownloadURL || message.photoUrl)) {
+    const photoUrl = message.photoDownloadURL || message.photoUrl;
+    const isDeliveryCompletion = message.messageType === 'delivery_completion';
+    
+    return (
+      <View style={[
+        styles.messageContainer,
+        isMyMessage ? styles.myMessageContainer : styles.theirMessageContainer
+      ]}>
+        <View style={[
+          styles.messageBubble,
+          isMyMessage ? styles.myMessageBubble : styles.theirMessageBubble,
+          isDeliveryCompletion && styles.deliveryCompletionBubble
+        ]}>
+          {!isMyMessage && (
+            <Text style={styles.senderName}>{message.senderName}</Text>
+          )}
+          
+          {isDeliveryCompletion && (
+            <View style={styles.deliveryBadge}>
+              <Text style={styles.deliveryBadgeText}>📦 Delivery Complete</Text>
+            </View>
+          )}
+          
+          <Image 
+            source={{ uri: photoUrl }}
+            style={styles.photoMessage}
+            resizeMode="cover"
+            onError={() => console.log('❌ Failed to load photo:', photoUrl)}
+          />
+          
+          {message.message && (
+            <Text style={[
+              styles.messageText,
+              isMyMessage ? styles.myMessageText : styles.theirMessageText
+            ]}>
+              {message.message}
+            </Text>
+          )}
+          
+          <Text style={[
+            styles.messageTime,
+            isMyMessage ? styles.myMessageTime : styles.theirMessageTime
+          ]}>
             {formatTime(message.createdAt)}
           </Text>
         </View>
@@ -273,6 +328,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   negotiationStatusText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  photoMessage: {
+    width: Math.min(screenWidth * 0.6, 300), // Responsive width with max limit
+    height: Math.min(screenWidth * 0.6, 300), // Square aspect ratio
+    borderRadius: 12,
+    marginBottom: 8,
+    backgroundColor: '#f0f0f0', // Light background while loading
+  },
+  deliveryCompletionBubble: {
+    backgroundColor: '#e0f7fa', // Light blue background for delivery completion
+    borderColor: '#4fb3d4', // Darker blue border
+    borderWidth: 2,
+  },
+  deliveryBadge: {
+    backgroundColor: '#4fb3d4',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    alignSelf: 'flex-start',
+    marginBottom: 8,
+  },
+  deliveryBadgeText: {
+    color: '#fff',
     fontSize: 12,
     fontWeight: '600',
   },

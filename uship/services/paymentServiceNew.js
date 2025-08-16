@@ -1,7 +1,7 @@
 import * as FunctionsService from './functionsService';
-import * as LegacyPaymentService from './paymentService';
 
 // Flag to determine whether to use Firebase Functions or legacy service
+// Always prefer Cloud Functions for production
 let useFunctions = true;
 
 // Lazy initialization - only test when first function is called
@@ -12,11 +12,14 @@ const initializePaymentService = async () => {
   
   try {
     const functionsAvailable = await FunctionsService.testFunctionsConnection();
-    useFunctions = functionsAvailable;
-    console.log(`💳 Payment service initialized: ${useFunctions ? 'Using Firebase Functions' : 'Using legacy API calls'}`);
+    if (!functionsAvailable) {
+      throw new Error('Cloud Functions are not accessible');
+    }
+    useFunctions = true;
+    console.log('💳 Payment service initialized: Using Firebase Functions');
   } catch (error) {
-    console.warn('Functions connection test failed, using legacy service:', error);
-    useFunctions = false;
+    console.error('❌ Cloud Functions connection failed:', error);
+    throw new Error('Cloud Functions are required but not accessible. Please ensure they are deployed and the app has proper network access.');
   }
 };
 
@@ -27,153 +30,161 @@ const initializePaymentService = async () => {
 export const createStripeCustomer = async (customerData) => {
   await initializePaymentService();
   
-  if (useFunctions) {
-    try {
-      return await FunctionsService.createStripeCustomer(customerData);
-    } catch (error) {
-      console.warn('Functions call failed, falling back to legacy:', error);
-      useFunctions = false;
-    }
+  if (!useFunctions) {
+    throw new Error('Cloud Functions are required for Stripe operations. Please ensure they are deployed and accessible.');
   }
   
-  // Fallback to legacy service
-  return await LegacyPaymentService.createStripeCustomer(customerData);
+  try {
+    return await FunctionsService.createStripeCustomer(customerData);
+  } catch (error) {
+    console.error('Cloud Function createStripeCustomer failed:', error);
+    throw new Error(`Failed to create Stripe customer: ${error.message}`);
+  }
 };
 
 export const createPaymentIntent = async (amount, customerId, orderId) => {
   await initializePaymentService();
   
-  if (useFunctions) {
-    try {
-      return await FunctionsService.createPaymentIntent(amount, orderId);
-    } catch (error) {
-      console.warn('Functions call failed, falling back to legacy:', error);
-      useFunctions = false;
-    }
+  try {
+    return await FunctionsService.createPaymentIntent(amount, orderId);
+  } catch (error) {
+    console.error('Cloud Function createPaymentIntent failed:', error);
+    throw new Error(`Failed to create payment intent: ${error.message}`);
   }
-  
-  return await LegacyPaymentService.createPaymentIntent(amount, customerId, orderId);
 };
 
 export const confirmPayment = async (paymentIntentId) => {
-  // Note: Confirm payment is handled automatically in Functions
-  if (useFunctions) {
-    console.log('Payment confirmation is handled automatically by Firebase Functions');
-    return { status: 'succeeded' };
-  }
-  
-  return await LegacyPaymentService.confirmPayment(paymentIntentId);
+  // Payment confirmation is handled automatically by Firebase Functions
+  console.log('Payment confirmation is handled automatically by Firebase Functions');
+  return { status: 'succeeded' };
 };
 
 export const processDeliveryPayment = async (amount, customerId, orderId) => {
-  if (useFunctions) {
-    try {
-      // Functions version requires paymentMethodId instead of customerId
-      // You'll need to get the default payment method for the customer
-      return await FunctionsService.processDeliveryPayment(orderId, null, amount);
-    } catch (error) {
-      console.warn('Functions call failed, falling back to legacy:', error);
-      useFunctions = false;
-    }
+  try {
+    // Functions version requires paymentMethodId instead of customerId
+    // You'll need to get the default payment method for the customer
+    return await FunctionsService.processDeliveryPayment(orderId, null, amount);
+  } catch (error) {
+    console.error('Cloud Function processDeliveryPayment failed:', error);
+    throw new Error(`Failed to process delivery payment: ${error.message}`);
   }
-  
-  return await LegacyPaymentService.processDeliveryPayment(amount, customerId, orderId);
 };
 
 export const savePaymentMethod = async (customerId, paymentMethodId) => {
-  if (useFunctions) {
-    try {
-      return await FunctionsService.addPaymentMethod(paymentMethodId);
-    } catch (error) {
-      console.warn('Functions call failed, falling back to legacy:', error);
-      useFunctions = false;
-    }
+  try {
+    return await FunctionsService.addPaymentMethod(paymentMethodId);
+  } catch (error) {
+    console.error('Cloud Function savePaymentMethod failed:', error);
+    throw new Error(`Failed to save payment method: ${error.message}`);
   }
-  
-  return await LegacyPaymentService.savePaymentMethod(customerId, paymentMethodId);
 };
 
 export const createPaymentMethod = async (cardDetails) => {
-  // Payment method creation should still be done client-side for security
-  return await LegacyPaymentService.createPaymentMethod(cardDetails);
+  // Payment method creation should be done via Cloud Functions for security
+  throw new Error('Payment method creation must be done via Cloud Functions for security. Please use the addPaymentMethod function instead.');
 };
 
 export const addPaymentMethod = async (customerId, cardForm) => {
-  if (useFunctions) {
-    try {
-      // Note: In Functions, payment method creation is more secure
-      // This would need to be handled differently in production
-      const paymentMethod = await LegacyPaymentService.createPaymentMethod({
-        number: '4242424242424242', // Test card
-        expMonth: '12',
-        expYear: '2025',
-        cvc: '123'
-      });
-      
-      return await FunctionsService.addPaymentMethod(paymentMethod.id);
-    } catch (error) {
-      console.warn('Functions call failed, falling back to legacy:', error);
-      useFunctions = false;
-    }
+  if (!useFunctions) {
+    throw new Error('Cloud Functions are required for payment operations. Please ensure they are deployed and accessible.');
   }
   
-  return await LegacyPaymentService.addPaymentMethod(customerId, cardForm);
+  try {
+    // Step 1: Get SetupIntent from Cloud Function
+    console.log('Creating SetupIntent for secure card addition...');
+    const setupIntentResult = await FunctionsService.createSetupIntent();
+    
+    if (!setupIntentResult.clientSecret) {
+      throw new Error('Failed to get SetupIntent from server');
+    }
+    
+    console.log('✅ SetupIntent created successfully:', setupIntentResult.clientSecret.substring(0, 20) + '...');
+    
+    // Step 2: Complete the SetupIntent with card details
+    console.log('Completing SetupIntent with card details...');
+    const { confirmSetupIntent } = await import('@stripe/stripe-react-native');
+    
+    const { setupIntent, error } = await confirmSetupIntent(
+      setupIntentResult.clientSecret,
+      {
+        paymentMethodType: 'Card',
+        paymentMethodData: {
+          billingDetails: {
+            name: 'Test User', // You can get this from user profile
+          },
+        },
+      }
+    );
+    
+    if (error) {
+      throw new Error(`SetupIntent confirmation failed: ${error.message}`);
+    }
+    
+    if (setupIntent.status !== 'Succeeded') {
+      throw new Error(`SetupIntent not completed: ${setupIntent.status}`);
+    }
+    
+    console.log('✅ Payment method added successfully via SetupIntent');
+    return { success: true, setupIntent };
+    
+  } catch (error) {
+    console.error('Payment method creation failed:', error);
+    throw new Error(`Failed to add payment method: ${error.message}`);
+  }
 };
 
 export const chargeCustomerForOrder = async (customerId, paymentMethodId, amount, orderId) => {
-  if (useFunctions) {
-    try {
-      return await FunctionsService.chargeCustomerForOrder(orderId, paymentMethodId, amount);
-    } catch (error) {
-      console.warn('Functions call failed, falling back to legacy:', error);
-      useFunctions = false;
-    }
+  try {
+    return await FunctionsService.chargeCustomerForOrder(orderId, paymentMethodId, amount);
+  } catch (error) {
+    console.error('Cloud Function chargeCustomerForOrder failed:', error);
+    throw new Error(`Failed to charge customer for order: ${error.message}`);
   }
-  
-  return await LegacyPaymentService.chargeCustomerForOrder(customerId, paymentMethodId, amount, orderId);
 };
 
 export const getCustomerPaymentMethods = async (customerId) => {
   await initializePaymentService();
   
-  if (useFunctions) {
-    try {
-      const result = await FunctionsService.getCustomerPaymentMethods();
-      return result.paymentMethods;
-    } catch (error) {
-      console.warn('Functions call failed, falling back to legacy:', error);
-      useFunctions = false;
-    }
+  if (!useFunctions) {
+    throw new Error('Cloud Functions are required for payment operations. Please ensure they are deployed and accessible.');
   }
   
-  return await LegacyPaymentService.getCustomerPaymentMethods(customerId);
+  try {
+    const result = await FunctionsService.getCustomerPaymentMethods();
+    return result.paymentMethods;
+  } catch (error) {
+    console.error('Cloud Function getCustomerPaymentMethods failed:', error);
+    throw new Error(`Failed to get payment methods: ${error.message}`);
+  }
 };
 
 export const setDefaultPaymentMethod = async (customerId, paymentMethodId) => {
-  // This functionality would need to be added to Firebase Functions
-  return await LegacyPaymentService.setDefaultPaymentMethod(customerId, paymentMethodId);
+  if (!useFunctions) {
+    throw new Error('Cloud Functions are required for payment operations. Please ensure they are deployed and accessible.');
+  }
+  
+  try {
+    return await FunctionsService.setDefaultPaymentMethod(paymentMethodId);
+  } catch (error) {
+    console.error('Cloud Function setDefaultPaymentMethod failed:', error);
+    throw new Error(`Failed to set default payment method: ${error.message}`);
+  }
 };
 
 export const deletePaymentMethod = async (paymentMethodId) => {
-  if (useFunctions) {
-    try {
-      await FunctionsService.deletePaymentMethod(paymentMethodId);
-      return true;
-    } catch (error) {
-      console.warn('Functions call failed, falling back to legacy:', error);
-      useFunctions = false;
-    }
+  if (!useFunctions) {
+    throw new Error('Cloud Functions are required for payment operations. Please ensure they are deployed and accessible.');
   }
   
-  return await LegacyPaymentService.deletePaymentMethod(paymentMethodId);
+  try {
+    await FunctionsService.deletePaymentMethod(paymentMethodId);
+    return true;
+  } catch (error) {
+    console.error('Cloud Function deletePaymentMethod failed:', error);
+    throw new Error(`Failed to delete payment method: ${error.message}`);
+  }
 };
-
-// Export legacy functions that don't have Functions equivalents yet
-export const transferToDriver = LegacyPaymentService.transferToDriver;
 
 // Utility functions
 export const getFunctionsStatus = () => useFunctions;
 export const setFunctionsMode = (enabled) => { useFunctions = enabled; };
-
-// Re-export any other functions from the legacy service
-export * from './paymentService';

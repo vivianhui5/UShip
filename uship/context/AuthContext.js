@@ -5,7 +5,8 @@ import {
   signOut, 
   onAuthStateChanged 
 } from 'firebase/auth';
-import { auth } from '../config/firebase';
+import { doc, setDoc } from 'firebase/firestore';
+import { auth, db } from '../config/firebase';
 import { getCustomerProfile } from '../services/firebase';
 
 const AuthContext = createContext({});
@@ -45,11 +46,41 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const signup = async (email, password) => {
+  const signup = async (email, password, userData = null) => {
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
       setCurrentUser(user);
+      
+      // If userData is provided, create the customer profile immediately
+      if (userData) {
+        try {
+          console.log('📝 Creating customer profile during signup...');
+          const customerData = {
+            id: user.uid, // Add the id field that the app expects
+            fullName: userData.fullName,
+            username: userData.username,
+            email: user.email,
+            phoneNumber: userData.phoneNumber,
+            firebaseUid: user.uid,
+            createdAt: new Date(),
+            updatedAt: new Date()
+          };
+          
+          // Create customer profile in Firestore
+          const customerRef = doc(db, 'customers', user.uid);
+          await setDoc(customerRef, customerData);
+          console.log('✅ Customer profile created during signup');
+          
+          // Set the customer profile in state
+          setCustomerProfile(customerData);
+        } catch (profileError) {
+          console.error('⚠️ Profile creation failed during signup:', profileError);
+          // Don't fail the signup if profile creation fails
+          // The user can still use the app and create profile later
+        }
+      }
+      
       return user;
     } catch (error) {
       console.error('❌ Signup error:', error);
@@ -66,6 +97,22 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.error('❌ Logout error:', error);
       throw error;
+    }
+  };
+
+  const refreshProfile = async () => {
+    if (!currentUser) return;
+    
+    try {
+      setProfileLoading(true);
+      const profile = await getCustomerProfile(currentUser.uid);
+      setCustomerProfile(profile);
+      console.log('✅ Profile refreshed successfully');
+    } catch (error) {
+      console.error('❌ Error refreshing profile:', error);
+      setCustomerProfile(null);
+    } finally {
+      setProfileLoading(false);
     }
   };
 
@@ -116,7 +163,8 @@ export const AuthProvider = ({ children }) => {
     profileLoading,
     login,
     signup,
-    logout
+    logout,
+    refreshProfile
   };
 
   return (

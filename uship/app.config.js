@@ -19,7 +19,7 @@ export default {
         NSLocationWhenInUseUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers.",
         NSLocationAlwaysAndWhenInUseUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers even when the app is in the background.",
         NSLocationAlwaysUsageDescription: "BoxRides needs location access to provide live delivery tracking to customers even when the app is in the background.",
-        NSCameraUsageDescription: "BoxRides may need camera access for future features like package photos or driver verification. This permission is currently required by iOS but the camera is not actively used.",
+        NSCameraUsageDescription: "BoxRides may need camera access for payment method setup and document scanning.",
         UIBackgroundModes: [
           "location"
         ],
@@ -66,7 +66,13 @@ export default {
           isAndroidBackgroundLocationEnabled: true
         }
       ],
-      "expo-task-manager"
+      "expo-task-manager",
+      [
+        "@stripe/stripe-react-native",
+        {
+          enableGooglePay: false
+        }
+      ]
     ],
     extra: {
       eas: {

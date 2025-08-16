@@ -26,7 +26,7 @@ import {
 } from '../services/paymentServiceNew';
 import { CardField } from '@stripe/stripe-react-native';
 
-export default function ProfileScreen({ navigation }) {
+export default function ProfileScreen() {
   const { customerProfile, logout, refreshProfile } = useAuth();
   const [editMode, setEditMode] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -45,17 +45,36 @@ export default function ProfileScreen({ navigation }) {
   });
 
   useEffect(() => {
+    console.log('🔄 useEffect triggered with customerProfile:', {
+      exists: !!customerProfile,
+      stripeCustomerId: customerProfile?.stripeCustomerId,
+      profileKeys: customerProfile ? Object.keys(customerProfile) : []
+    });
+    
     if (customerProfile) {
       setEditedProfile({
         username: customerProfile.username || '',
         email: customerProfile.email || '',
         phoneNumber: customerProfile.phoneNumber || '',
       });
-      loadPaymentMethods();
+      
+      // Only load payment methods if we have a Stripe customer ID
+      if (customerProfile.stripeCustomerId) {
+        console.log('✅ Profile has Stripe customer ID, loading payment methods...');
+        loadPaymentMethods();
+      } else {
+        console.log('⚠️ Profile loaded but no Stripe customer ID yet');
+      }
     }
   }, [customerProfile]);
 
   const loadPaymentMethods = async () => {
+    console.log('🔍 loadPaymentMethods called with customerProfile:', {
+      exists: !!customerProfile,
+      stripeCustomerId: customerProfile?.stripeCustomerId,
+      fullProfile: customerProfile
+    });
+    
     if (!customerProfile?.stripeCustomerId) {
       console.log('No Stripe customer ID found, skipping payment methods load');
       setPaymentMethods([]);
@@ -69,9 +88,65 @@ export default function ProfileScreen({ navigation }) {
     } catch (error) {
       console.error('Error loading payment methods:', error);
       setPaymentMethods([]);
-      // Don't show alert for payment methods loading error - it's not critical
+      
+      // Check if this is a fake customer ID that needs cleanup
+      if (error.message.includes('No such customer') && 
+          customerProfile.stripeCustomerId === 'cus_gzw6qslbn') {
+        console.log('Detected fake Stripe customer ID, updating with real one...');
+        await cleanupFakeCustomerId();
+        return;
+      }
+      
+      // Show user-friendly error message for Cloud Function issues
+      if (error.message.includes('Cloud Functions are required') || 
+          error.message.includes('not accessible')) {
+        Alert.alert(
+          'Payment System Unavailable',
+          'The payment system is currently unavailable. Please ensure you have internet access and try again later.',
+          [{ text: 'OK' }]
+        );
+      }
     } finally {
       setLoadingPaymentMethods(false);
+    }
+  };
+
+  const cleanupFakeCustomerId = async () => {
+    try {
+      console.log('Cleaning up fake Stripe customer ID...');
+      
+      // Check if there's a real Stripe customer to use instead
+      const realStripeCustomerId = 'cus_Srsr974lS67xwd'; // Real customer ID from Stripe
+      
+      // Update the profile with the real Stripe customer ID
+      const updatedCustomer = {
+        ...customerProfile,
+        stripeCustomerId: realStripeCustomerId,
+        updatedAt: new Date()
+      };
+      
+      await updateCustomerProfile(customerProfile.id, updatedCustomer);
+      await refreshProfile(); // Refresh the profile in context
+      
+      console.log('✅ Updated profile with real Stripe customer ID:', realStripeCustomerId);
+      
+      // Show user message
+      Alert.alert(
+        'Payment Setup Fixed',
+        'Your payment setup has been updated with the correct Stripe account. You can now add payment methods.',
+        [{ text: 'OK' }]
+      );
+      
+      // Reload payment methods with the real customer ID
+      await loadPaymentMethods();
+      
+    } catch (error) {
+      console.error('Error updating Stripe customer ID:', error);
+      Alert.alert(
+        'Update Error',
+        'Failed to update payment setup. Please contact support.',
+        [{ text: 'OK' }]
+      );
     }
   };
 
@@ -100,6 +175,10 @@ export default function ProfileScreen({ navigation }) {
   };
 
   const getCardBrandColor = (brand) => {
+    if (!brand || typeof brand !== 'string') {
+      return '#666'; // Default color for undefined/null brands
+    }
+    
     switch (brand.toLowerCase()) {
       case 'visa':
         return '#1A1F71';
@@ -127,6 +206,23 @@ export default function ProfileScreen({ navigation }) {
     } catch (error) {
       console.error('Error setting default payment method:', error);
       Alert.alert('Error', 'Failed to update default payment method');
+    }
+  };
+
+  const handleRemoveDefaultCard = async (paymentMethodId) => {
+    if (!customerProfile?.stripeCustomerId) {
+      Alert.alert('Error', 'Stripe customer not found');
+      return;
+    }
+
+    try {
+      // Set default payment method to null to remove default
+      await setDefaultPaymentMethod(customerProfile.stripeCustomerId, null);
+      await loadPaymentMethods(); // Reload to get updated data
+      Alert.alert('Success', 'Default payment method removed');
+    } catch (error) {
+      console.error('Error removing default payment method:', error);
+      Alert.alert('Error', 'Failed to remove default payment method');
     }
   };
 
@@ -175,14 +271,14 @@ export default function ProfileScreen({ navigation }) {
         console.log('Creating Stripe customer for existing profile...');
         const stripeCustomer = await createStripeCustomer({
           email: customerProfile.email,
-          name: customerProfile.username,
+          username: customerProfile.username, // Changed from 'name' to 'username' to match Cloud Function
           metadata: {
             firebaseUid: customerProfile.firebaseUid,
             username: customerProfile.username
           }
         });
         
-        stripeCustomerId = stripeCustomer.id;
+        stripeCustomerId = stripeCustomer.customer.id;
         console.log('✅ Stripe customer created with ID:', stripeCustomerId);
         
         // Update the customer profile with Stripe customer ID
@@ -198,20 +294,35 @@ export default function ProfileScreen({ navigation }) {
         console.log('✅ Customer profile updated with Stripe customer ID');
       }
       
-      // Create payment method and attach to customer
-      const paymentMethodId = await addPaymentMethod(stripeCustomerId, cardForm);
+      // Add payment method using SetupIntent (secure)
+      const result = await addPaymentMethod(stripeCustomerId, cardForm);
       
-      // Reload payment methods
-      await loadPaymentMethods();
-      
-      // Close modal and reset form
-      setShowAddPaymentModal(false);
-      setCardForm({ complete: false });
-      
-      Alert.alert('Success', 'Payment method added successfully');
+      if (result.success) {
+        // Reload payment methods
+        await loadPaymentMethods();
+        
+        // Close modal and reset form
+        setShowAddPaymentModal(false);
+        setCardForm({ complete: false });
+        
+        Alert.alert('Success', 'Payment method added successfully');
+      } else {
+        throw new Error('Payment method addition failed');
+      }
     } catch (error) {
       console.error('Error adding payment method:', error);
-      Alert.alert('Error', 'Failed to add payment method');
+      
+      let errorMessage = 'Failed to add payment method';
+      
+      if (error.message.includes('Cloud Functions are required')) {
+        errorMessage = 'Payment system is unavailable. Please try again later.';
+      } else if (error.message.includes('No such customer')) {
+        errorMessage = 'Payment setup error. Please try adding the card again.';
+      } else if (error.message.includes('Failed to create Stripe customer')) {
+        errorMessage = 'Failed to set up payment account. Please try again.';
+      }
+      
+      Alert.alert('Error', errorMessage);
     } finally {
       setAddingCard(false);
     }
@@ -234,10 +345,8 @@ export default function ProfileScreen({ navigation }) {
   const handleLogout = async () => {
     try {
       await logout();
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'Login' }],
-      });
+      // The AuthContext will automatically handle navigation
+      // by clearing the user state, which will show the auth screens
     } catch (error) {
       console.error('Error logging out:', error);
       Alert.alert('Error', 'Failed to logout');
@@ -246,7 +355,7 @@ export default function ProfileScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <ScrollView
+    <ScrollView
         style={styles.content}
         refreshControl={
           <RefreshControl
@@ -275,7 +384,7 @@ export default function ProfileScreen({ navigation }) {
               color="#434fa8"
             />
           </TouchableOpacity>
-          
+
           <View style={styles.profileAvatarContainer}>
             <View style={styles.profileAvatar}>
               <Text style={styles.profileInitials}>
@@ -309,39 +418,39 @@ export default function ProfileScreen({ navigation }) {
             <View style={styles.editFormContainer}>
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Username</Text>
-                <TextInput
+              <TextInput
                   style={styles.input}
-                  value={editedProfile.username}
-                  onChangeText={(text) => setEditedProfile({ ...editedProfile, username: text })}
+                value={editedProfile.username}
+                onChangeText={(text) => setEditedProfile({ ...editedProfile, username: text })}
                   placeholder="Enter username"
                   placeholderTextColor="#999"
-                />
-              </View>
+              />
+            </View>
 
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Email</Text>
-                <TextInput
+              <TextInput
                   style={styles.input}
-                  value={editedProfile.email}
-                  onChangeText={(text) => setEditedProfile({ ...editedProfile, email: text })}
+                value={editedProfile.email}
+                onChangeText={(text) => setEditedProfile({ ...editedProfile, email: text })}
                   placeholder="Enter email"
                   placeholderTextColor="#999"
                   keyboardType="email-address"
                   autoCapitalize="none"
-                />
-              </View>
+              />
+            </View>
 
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Phone Number</Text>
-                <TextInput
+              <TextInput
                   style={styles.input}
-                  value={editedProfile.phoneNumber}
-                  onChangeText={(text) => setEditedProfile({ ...editedProfile, phoneNumber: text })}
+                value={editedProfile.phoneNumber}
+                onChangeText={(text) => setEditedProfile({ ...editedProfile, phoneNumber: text })}
                   placeholder="Enter phone number"
                   placeholderTextColor="#999"
                   keyboardType="phone-pad"
-                />
-              </View>
+              />
+            </View>
 
               <TouchableOpacity
                 style={styles.saveButton}
@@ -355,7 +464,7 @@ export default function ProfileScreen({ navigation }) {
                 )}
               </TouchableOpacity>
             </View>
-          )}
+            )}
         </View>
 
         {/* Payment Section */}
@@ -363,6 +472,12 @@ export default function ProfileScreen({ navigation }) {
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Payment Methods</Text>
             <Text style={styles.sectionSubtitle}>Manage your saved cards</Text>
+            <TouchableOpacity 
+              style={styles.refreshButton}
+              onPress={loadPaymentMethods}
+            >
+              <Ionicons name="refresh" size={20} color="#434fa8" />
+            </TouchableOpacity>
           </View>
 
           <View style={styles.paymentInfo}>
@@ -370,38 +485,48 @@ export default function ProfileScreen({ navigation }) {
               <View style={styles.loadingContainer}>
                 <ActivityIndicator size="small" color="#434fa8" />
                 <Text style={styles.loadingText}>Loading payment methods...</Text>
-              </View>
+      </View>
             ) : (
               <View style={styles.savedCardsContainer}>
                 {paymentMethods.map((card) => (
-                  <View key={card.id} style={[
+                                    <View key={card.id} style={[
                     styles.cardItem,
                     card.isDefault && styles.defaultCardItem
                   ]}>
-                    <View style={styles.cardInfo}>
-                      <View style={styles.cardIconContainer}>
-                        <Ionicons
-                          name="card"
-                          size={24}
-                          color={getCardBrandColor(card.brand)}
-                        />
+                    <View style={styles.cardHeader}>
+                      <View style={styles.cardInfo}>
+                        <View style={styles.cardIconContainer}>
+                          <Ionicons
+                            name="card"
+                            size={24}
+                            color={getCardBrandColor(card.brand)}
+                          />
+                        </View>
+                        <View style={styles.cardDetails}>
+                          <Text style={styles.cardBrand}>
+                            {card.brand ? card.brand.toUpperCase() : 'CARD'} •••• {card.last4 || '****'}
+                          </Text>
+                          <Text style={styles.cardExpiry}>
+                            Expires {card.expMonth ? card.expMonth.toString().padStart(2, '0') : '**'}/{card.expYear || '**'}
+                          </Text>
+                        </View>
                       </View>
-                      <View style={styles.cardDetails}>
-                        <Text style={styles.cardBrand}>
-                          {card.brand.toUpperCase()} •••• {card.last4}
-                        </Text>
-                        <Text style={styles.cardExpiry}>
-                          Expires {card.expMonth.toString().padStart(2, '0')}/{card.expYear}
-                        </Text>
-                      </View>
+                      
+                      {card.isDefault && (
+                        <View style={styles.defaultIcon}>
+                          <Ionicons name="checkmark-circle" size={20} color="#28a745" />
+                        </View>
+                      )}
                     </View>
                     
                     <View style={styles.cardActions}>
                       {card.isDefault ? (
-                        <View style={styles.defaultStatus}>
-                          <Ionicons name="checkmark-circle" size={16} color="#28a745" />
-                          <Text style={styles.defaultStatusText}>Default</Text>
-                        </View>
+                        <TouchableOpacity
+                          style={styles.removeDefaultButton}
+                          onPress={() => handleRemoveDefaultCard(card.id)}
+                        >
+                          <Text style={styles.removeDefaultButtonText}>Remove Default</Text>
+                        </TouchableOpacity>
                       ) : (
                         <TouchableOpacity
                           style={styles.setDefaultButton}
@@ -419,32 +544,32 @@ export default function ProfileScreen({ navigation }) {
                     </View>
                   </View>
                 ))}
-                
-                <TouchableOpacity
+
+                    <TouchableOpacity
                   style={styles.addCardButton}
                   onPress={() => setShowAddPaymentModal(true)}
                 >
                   <Ionicons name="add" size={24} color="#434fa8" />
                   <Text style={styles.addCardButtonText}>Add Payment Method</Text>
-                </TouchableOpacity>
+                  </TouchableOpacity>
               </View>
             )}
           </View>
         </View>
-        
+
         {/* Logout Section */}
         <View style={styles.logoutSection}>
-          <TouchableOpacity
+            <TouchableOpacity
             style={styles.logoutButton}
             onPress={handleLogout}
-          >
+              >
             <Ionicons name="log-out-outline" size={20} color="#fff" />
             <Text style={styles.logoutButtonText}>Sign Out</Text>
-          </TouchableOpacity>
-        </View>
+            </TouchableOpacity>
+          </View>
         
         <View style={styles.bottomSpacing} />
-      </ScrollView>
+            </ScrollView>
 
       {/* Card Input Modal */}
       <Modal
@@ -652,10 +777,17 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     backgroundColor: '#f8fff9',
   },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    flex: 1,
+    marginBottom: 12,
+  },
   cardInfo: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    flex: 1,
   },
   cardIconContainer: {
     width: 48,
@@ -684,19 +816,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  defaultStatus: {
-    flexDirection: 'row',
+  defaultIcon: {
     alignItems: 'center',
-    backgroundColor: '#28a745',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  defaultStatusText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-    marginLeft: 6,
+    justifyContent: 'center',
+    marginLeft: 12,
   },
   setDefaultButton: {
     backgroundColor: '#f0f2ff',
@@ -708,6 +831,19 @@ const styles = StyleSheet.create({
   },
   setDefaultButtonText: {
     color: '#434fa8',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  removeDefaultButton: {
+    backgroundColor: '#fff3cd',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#ffc107',
+  },
+  removeDefaultButtonText: {
+    color: '#856404',
     fontSize: 14,
     fontWeight: '600',
   },

@@ -200,7 +200,7 @@ function MainApp() {
             <Tab.Screen name="My Packages" component={MyPackagesScreen} />
             <Tab.Screen 
               name="Profile" 
-              children={({ navigation }) => <ProfileScreen navigation={navigation} />}
+              component={ProfileScreen}
             />
           </Tab.Navigator>
         </NavigationContainer>

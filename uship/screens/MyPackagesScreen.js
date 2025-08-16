@@ -23,7 +23,7 @@ export default function MyPackagesScreen({ navigation }) {
 
   const loadOrders = async () => {
     try {
-      if (!customerProfile) {
+      if (!customerProfile?.id) {
         console.log('No customer profile available');
         setLoading(false);
         return;
@@ -121,6 +121,11 @@ export default function MyPackagesScreen({ navigation }) {
   };
 
   const handleMessageDriver = async (order) => {
+    if (!customerProfile?.id) {
+      Alert.alert('Error', 'No customer profile available');
+      return;
+    }
+    
     try {
       if (!order.acceptedBy && !order.driverId) {
         Alert.alert('Error', 'This order has not been accepted by a driver yet.');

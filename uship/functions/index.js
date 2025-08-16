@@ -31,8 +31,28 @@ const verifyAuthToken = async (req) => {
 // Lazy initialize Stripe to avoid deployment issues
 let stripeClient = null;
 const getStripeClient = () => {
-  if (!stripeClient && process.env.STRIPE_SECRET_KEY) {
-    stripeClient = stripe(process.env.STRIPE_SECRET_KEY);
+  if (!stripeClient) {
+    // Use Firebase Functions config instead of process.env
+    const stripeSecretKey = process.env.STRIPE_SECRET_KEY ||
+        (admin.apps.length > 0 ?
+            (admin.functions().config().stripe &&
+             admin.functions().config().stripe
+                 .secret_key) :
+            null);
+
+    if (!stripeSecretKey) {
+      logger.error(
+          "Stripe secret key not found in environment or Firebase config");
+      return null;
+    }
+
+    try {
+      stripeClient = stripe(stripeSecretKey);
+      logger.info("Stripe client initialized successfully");
+    } catch (error) {
+      logger.error("Failed to initialize Stripe client:", error);
+      return null;
+    }
   }
   return stripeClient;
 };
@@ -71,7 +91,7 @@ exports.createStripeCustomer = onRequest(async (req, res) => {
 
       const customer = await stripe.customers.create({
         email: customerData.email,
-        name: customerData.name,
+        name: customerData.username, // Use username as the name for Stripe
         metadata: {
           firebaseUid: user.uid,
           ...customerData.metadata,
@@ -164,8 +184,14 @@ exports.addPaymentMethod = onRequest(async (req, res) => {
       const user = await verifyAuthToken(req);
       const {paymentMethodId} = req.body;
 
-      if (!paymentMethodId) {
-        return res.status(400).json({error: "Payment method ID is required"});
+      // Input validation - allow null for removing default,
+      //  or valid string for setting
+      // default
+      if (paymentMethodId !== null &&
+          (!paymentMethodId || typeof paymentMethodId !== "string")) {
+        return res.status(400).json({
+          error: "Valid paymentMethodId is required",
+        });
       }
 
       // Get user's Stripe customer ID from customers collection
@@ -181,15 +207,65 @@ exports.addPaymentMethod = onRequest(async (req, res) => {
         return res.status(500).json({error: "Stripe not configured"});
       }
 
-      // Attach payment method to customer
+      // Attach the payment method to the customer
+      logger.info("Attaching payment method to customer:", paymentMethodId);
       const paymentMethod = await stripe.paymentMethods.attach(
           paymentMethodId,
           {customer: customerData.stripeCustomerId},
       );
 
+      logger.info("Payment method attached to customer:", {
+        id: paymentMethod.id,
+        customer: paymentMethod.customer,
+      });
+
       res.json({paymentMethod});
     } catch (error) {
       logger.error("Error adding payment method:", error);
+      res.status(500).json({error: error.message});
+    }
+  });
+});
+
+exports.createSetupIntent = onRequest(async (req, res) => {
+  return corsHandler(req, res, async () => {
+    try {
+      const user = await verifyAuthToken(req);
+
+      // Get user's Stripe customer ID from customers collection
+      const customerDoc = await db.collection("customers").doc(user.uid).get();
+      const customerData = customerDoc.data();
+
+      if (!customerData || !customerData.stripeCustomerId) {
+        return res.status(400).json({error: "No Stripe customer found"});
+      }
+
+      const stripe = getStripeClient();
+      if (!stripe) {
+        return res.status(500).json({error: "Stripe not configured"});
+      }
+
+      // Create SetupIntent for the customer
+      logger.info("Creating SetupIntent for customer:",
+          customerData.stripeCustomerId);
+      const setupIntent = await stripe.setupIntents.create({
+        customer: customerData.stripeCustomerId,
+        usage: "off_session",
+        payment_method_types: ["card"],
+      });
+
+      logger.info("SetupIntent created:", {
+        id: setupIntent.id,
+        client_secret: setupIntent.client_secret,
+        customer: setupIntent.customer,
+      });
+
+      res.json({
+        clientSecret: setupIntent.client_secret,
+        setupIntentId: setupIntent.id,
+      });
+    } catch (error) {
+      logger.error("Error creating SetupIntent:", error);
       res.status(500).json({error: error.message});
     }
   });
@@ -218,6 +294,14 @@ exports.getPaymentMethods = onRequest(async (req, res) => {
         type: "card",
       });
 
+      // Get customer to check default payment method
+      const customer = await stripe.customers.retrieve(
+          customerData.stripeCustomerId,
+      );
+      const defaultPaymentMethodId = customer.invoice_settings &&
+          customer.invoice_settings
+              .default_payment_method;
+
       // Format for frontend
       const cards = paymentMethods.data.map((pm) => ({
         id: pm.id,
@@ -225,11 +309,59 @@ exports.getPaymentMethods = onRequest(async (req, res) => {
         brand: pm.card.brand,
         expMonth: pm.card.exp_month,
         expYear: pm.card.exp_year,
+        isDefault: pm.id === defaultPaymentMethodId,
       }));
 
       res.json({paymentMethods: cards});
     } catch (error) {
       logger.error("Error getting payment methods:", error);
+      res.status(500).json({error: error.message});
+    }
+  });
+});
+
+exports.setDefaultPaymentMethod = onRequest(async (req, res) => {
+  return corsHandler(req, res, async () => {
+    try {
+      const user = await verifyAuthToken(req);
+      const {paymentMethodId} = req.body;
+
+      // Allow null for removing default, or valid string for setting default
+      if (paymentMethodId !== null &&
+          (!paymentMethodId || typeof paymentMethodId !== "string")) {
+        return res.status(400).json({
+          error: "Valid payment method ID is required",
+        });
+      }
+
+      // Get user's Stripe customer ID from customers collection
+      const customerDoc = await db.collection("customers").doc(user.uid).get();
+      const customerData = customerDoc.data();
+
+      if (!customerData || !customerData.stripeCustomerId) {
+        return res.status(400).json({error: "No Stripe customer found"});
+      }
+
+      const stripe = getStripeClient();
+      if (!stripe) {
+        return res.status(500).json({error: "Stripe not configured"});
+      }
+
+      // Set or remove the default payment method for the customer
+      const updateData = paymentMethodId ?
+          {invoice_settings: {default_payment_method: paymentMethodId}} :
+          {invoice_settings: {default_payment_method: null}};
+
+      await stripe.customers.update(customerData.stripeCustomerId, updateData);
+
+      if (paymentMethodId) {
+        logger.info("Default payment method set:", paymentMethodId);
+      } else {
+        logger.info("Default payment method removed");
+      }
+      res.json({success: true});
+    } catch (error) {
+      logger.error("Error setting default payment method:", error);
       res.status(500).json({error: error.message});
     }
   });
@@ -261,15 +393,9 @@ exports.deletePaymentMethod = onRequest(async (req, res) => {
 });
 
 // Re-export functions from other modules
-const shippingFunctions = require("./shipping");
 const orderFunctions = require("./orders");
 const googleMapsFunctions = require("./googleMaps");
 const reviewFunctions = require("./reviews");
-
-// Export shipping functions
-Object.keys(shippingFunctions).forEach((key) => {
-  exports[key] = shippingFunctions[key];
-});
 
 // Export order functions
 Object.keys(orderFunctions).forEach((key) => {

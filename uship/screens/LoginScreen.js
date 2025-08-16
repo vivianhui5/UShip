@@ -76,17 +76,11 @@ export default function LoginScreen({ onSignUp }) {
 
   const handleSignUp = async () => {
     try {
-      const userData = {
-        username,
-        phoneNumber
-      };
-
-      // Create customer account
-      await signup(email, password, userData);
-
-      Alert.alert('Success', 'Account created successfully!');
-      // Switch back to login mode after successful signup
-      setIsSignUp(false);
+      // Instead of handling signup here, trigger the profile creation flow
+      // This will show the ProfileCreationScreen where the actual signup happens
+      if (onSignUp) {
+        onSignUp();
+      }
     } catch (error) {
       throw error;
     }

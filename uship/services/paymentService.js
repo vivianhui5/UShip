@@ -1166,6 +1166,126 @@ export const checkStripeBalance = async () => {
 };
 
 /**
+ * Create a Stripe customer (legacy fallback)
+ */
+export const createStripeCustomer = async (customerData) => {
+  try {
+    console.log('🔵 Legacy createStripeCustomer called with:', customerData);
+    
+    // Use the mock Stripe API for customer creation
+    const customer = await mockStripeAPI.customers.create({
+      email: customerData.email,
+      name: customerData.username || customerData.name,
+      metadata: customerData.metadata || {}
+    });
+    
+    console.log('✅ Legacy Stripe customer created:', customer.id);
+    return customer;
+    
+  } catch (error) {
+    console.error('❌ Legacy createStripeCustomer failed:', error);
+    throw error;
+  }
+};
+
+/**
+ * Add a payment method to a customer (legacy fallback)
+ */
+export const addPaymentMethod = async (customerId, paymentMethodId) => {
+  try {
+    console.log('🔵 Legacy addPaymentMethod called with:', { customerId, paymentMethodId });
+    
+    // For legacy service, we'll create a mock payment method
+    // In production, this would attach the payment method to the Stripe customer
+    const paymentMethod = {
+      id: paymentMethodId || `pm_${Math.random().toString(36).substr(2, 9)}`,
+      customer: customerId,
+      type: 'card',
+      card: {
+        brand: 'visa',
+        last4: '4242',
+        exp_month: 12,
+        exp_year: 2025
+      },
+      created: Date.now()
+    };
+    
+    console.log('✅ Legacy payment method created:', paymentMethod.id);
+    return paymentMethod;
+    
+  } catch (error) {
+    console.error('❌ Legacy addPaymentMethod failed:', error);
+    throw error;
+  }
+};
+
+/**
+ * Save a payment method for a customer (legacy fallback)
+ */
+export const savePaymentMethod = async (customerId, paymentMethodId) => {
+  try {
+    console.log('🔵 Legacy savePaymentMethod called with:', { customerId, paymentMethodId });
+    
+    // For legacy service, this is the same as addPaymentMethod
+    return await addPaymentMethod(customerId, paymentMethodId);
+    
+  } catch (error) {
+    console.error('❌ Legacy savePaymentMethod failed:', error);
+    throw error;
+  }
+};
+
+/**
+ * Get customer payment methods (legacy fallback)
+ */
+export const getCustomerPaymentMethods = async (customerId) => {
+  try {
+    console.log('🔵 Legacy getCustomerPaymentMethods called with:', customerId);
+    
+    // For legacy service, return mock payment methods
+    const paymentMethods = [
+      {
+        id: `pm_${Math.random().toString(36).substr(2, 9)}`,
+        customer: customerId,
+        type: 'card',
+        brand: 'visa', // Add brand at top level for consistency
+        last4: '4242',
+        expMonth: 12,  // Use camelCase for consistency with frontend
+        expYear: 2025,
+        isDefault: true, // Mark first one as default
+        created: Date.now()
+      }
+    ];
+    
+    console.log('✅ Legacy payment methods retrieved:', paymentMethods.length);
+    return paymentMethods;
+    
+  } catch (error) {
+    console.error('❌ Legacy getCustomerPaymentMethods failed:', error);
+    throw error;
+  }
+};
+
+/**
+ * Set default payment method (legacy fallback)
+ */
+export const setDefaultPaymentMethod = async (customerId, paymentMethodId) => {
+  try {
+    console.log('🔵 Legacy setDefaultPaymentMethod called with:', { customerId, paymentMethodId });
+    
+    // For legacy service, just log the action
+    // In production, this would update the Stripe customer's default payment method
+    console.log('✅ Legacy default payment method set:', paymentMethodId);
+    
+    return { success: true, defaultPaymentMethod: paymentMethodId };
+    
+  } catch (error) {
+    console.error('❌ Legacy setDefaultPaymentMethod failed:', error);
+    throw error;
+  }
+};
+
+/**
  * Create a test charge to add funds to your Stripe account balance
  */
 export const addTestFunds = async (amount = 50) => {
