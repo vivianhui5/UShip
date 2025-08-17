@@ -252,6 +252,10 @@ export default function MyPackagesScreen({ navigation }) {
             <Text style={styles.detailLabel}>Price:</Text>
             <Text style={styles.detailValue}>${item.bidPrice}</Text>
           </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Order ID:</Text>
+            <Text style={styles.detailValue}>{item.id ? item.id.slice(-6) : ''}</Text>
+          </View>
         </View>
 
         {/* Expanded Details */}
@@ -271,6 +275,11 @@ export default function MyPackagesScreen({ navigation }) {
                   <Ionicons name="barbell" size={20} color="#434fa8" />
                   <Text style={styles.expandedLabel}>Weight</Text>
                   <Text style={styles.expandedValue}>{item.packageWeight || item.weight || 0} lbs</Text>
+                </View>
+                <View style={styles.expandedItem}>
+                  <Ionicons name="barcode" size={20} color="#434fa8" />
+                  <Text style={styles.expandedLabel}>Order ID</Text>
+                  <Text style={styles.expandedValue}>{item.id ? item.id.slice(-6) : ''}</Text>
                 </View>
               </View>
             </View>

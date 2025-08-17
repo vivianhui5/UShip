@@ -39,6 +39,8 @@ export default function RequestScreen({ navigation }) {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [showPackageIdModal, setShowPackageIdModal] = useState(false);
+  const [createdOrderId, setCreatedOrderId] = useState(null);
 
   // Load default payment method when component mounts
   useEffect(() => {
@@ -221,31 +223,23 @@ export default function RequestScreen({ navigation }) {
       const orderId = await createOrder(orderData);
       console.log('Order created successfully:', orderId);
 
-      Alert.alert(
-        'Success!',
-        'Your shipping request has been submitted. You\'ll receive notifications when drivers respond.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              // Reset form
-              setFormData({
-                pickupAddress: '',
-                destinationAddress: '',
-                weight: '',
-                length: '',
-                width: '',
-                height: '',
-                notes: '',
-                bidPrice: '',
-              });
-              setSelectedDate(getTwoDaysFromNow()); // Reset to 2 days from now, end of day
-              setSelectedPaymentMethod(null); // Clear selected payment method
-              navigation.navigate('My Packages');
-            }
-          }
-        ]
-      );
+      // Clear the form immediately after successful order creation
+      setFormData({
+        pickupAddress: '',
+        destinationAddress: '',
+        weight: '',
+        length: '',
+        width: '',
+        height: '',
+        notes: '',
+        bidPrice: '',
+      });
+      setSelectedDate(getTwoDaysFromNow());
+      setSelectedPaymentMethod(null);
+
+      // Show package ID modal
+      setCreatedOrderId(orderId);
+      setShowPackageIdModal(true);
     } catch (error) {
       console.error('Error creating order:', error);
       Alert.alert('Error', 'Failed to submit request. Please try again.');
@@ -672,6 +666,93 @@ export default function RequestScreen({ navigation }) {
         </View>
       </Modal>
 
+      {/* Package ID Modal */}
+      <Modal
+        visible={showPackageIdModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowPackageIdModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.packageIdModal}>
+            <ScrollView 
+              style={styles.packageIdContent} 
+              showsVerticalScrollIndicator={true}
+              contentContainerStyle={styles.packageIdContentContainer}
+            >
+              {/* Close Button - Positioned absolutely */}
+              <TouchableOpacity 
+                style={styles.closeButtonAbsolute}
+                onPress={() => setShowPackageIdModal(false)}
+              >
+                <Ionicons name="close" size={24} color="#666" />
+              </TouchableOpacity>
+              {/* Success Message */}
+              <View style={styles.successSection}>
+                <View style={styles.successIcon}>
+                  <Ionicons name="checkmark-circle" size={48} color="#10b981" />
+                </View>
+                <Text style={styles.successTitle}>Delivery Request Successfully Created!</Text>
+                <Text style={styles.successSubtitle}>
+                  You'll receive notifications when drivers accept your delivery request.
+                </Text>
+              </View>
+
+              {/* Package ID Section */}
+              <View style={styles.packageIdSection}>
+                <Text style={styles.packageIdLabel}>Unique Order ID:</Text>
+                <Text style={styles.packageIdText}>{createdOrderId ? createdOrderId.slice(-6) : ''}</Text>
+                <Text style={styles.packageIdNote}>
+                  Drivers will need this Order ID written on your packageto pickup your package. You can also find this ID in the My Packages screen.
+                </Text>
+              </View>
+              
+              {/* Instructions Section */}
+              <View style={styles.instructionsSection}>
+                <Text style={styles.instructionsTitle}>📦 Package Labeling Instructions:</Text>
+                <Text style={styles.instructionsText}>
+                  • Write this ID clearly on your package with a permanent marker
+                </Text>
+                <Text style={styles.instructionsText}>
+                  • Or tape a printed label with this ID
+                </Text>
+                <Text style={styles.instructionsText}>
+                  • Make sure the ID is visible and won't come off during transport
+                </Text>
+                <Text style={styles.instructionsText}>
+                  • No need to label anything else on the package – no address, barcode, etc.
+                </Text>
+              </View>
+
+              {/* Eligibility Section */}
+              <View style={styles.eligibilitySection}>
+                <Text style={styles.eligibilityTitle}>✅ Package Eligibility:</Text>
+                <Text style={styles.eligibilityText}>
+                  • Ensure your package meets size and weight requirements
+                </Text>
+                <Text style={styles.eligibilityText}>
+                  • Verify no prohibited items are included
+                </Text>
+                <Text style={styles.eligibilityText}>
+                  • Package must be properly sealed and secure
+                </Text>
+              </View>
+
+              {/* Continue Button */}
+              <TouchableOpacity
+                style={styles.continueButton}
+                onPress={() => {
+                  setShowPackageIdModal(false);
+                  navigation.navigate('My Packages');
+                }}
+              >
+                <Text style={styles.continueButtonText}>Continue to My Packages</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Date Picker Modal */}
       <Modal
         visible={showDatePicker}
@@ -1076,6 +1157,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 20,
   },
   datePickerModal: {
     backgroundColor: '#fff',
@@ -1273,6 +1355,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8f9fa',
     borderRadius: 12,
   },
+  closeButtonAbsolute: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    padding: 8,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 16,
+    zIndex: 10,
+  },
   pageHeader: {
     paddingTop: 60, // Add top padding to prevent cutoff
     paddingBottom: 10,
@@ -1423,6 +1514,134 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   termsModalButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  
+  // Package ID Modal Styles
+  packageIdModal: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    width: '90%',
+    height: '80%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 12,
+    overflow: 'hidden',
+  },
+  packageIdContent: {
+    flex: 1,
+  },
+  packageIdContentContainer: {
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+    paddingTop: 24,
+  },
+  successSection: {
+    alignItems: 'center',
+    marginBottom: 16,
+    paddingVertical: 16,
+  },
+  successIcon: {
+    marginBottom: 16,
+  },
+  successTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#10b981',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  successSubtitle: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+  packageIdSection: {
+    alignItems: 'center',
+    marginBottom: 24,
+    paddingVertical: 32,
+    paddingHorizontal: 24,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#434fa8',
+    borderStyle: 'dashed',
+  },
+  packageIdLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+    marginBottom: 8,
+  },
+  packageIdText: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#434fa8',
+    fontFamily: 'monospace',
+    letterSpacing: 1,
+    backgroundColor: '#f0f2ff',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#434fa8',
+    marginBottom: 12,
+  },
+  packageIdNote: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 18,
+    fontStyle: 'italic',
+  },
+  instructionsSection: {
+    marginBottom: 24,
+  },
+  instructionsTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 16,
+  },
+  instructionsText: {
+    fontSize: 15,
+    color: '#333',
+    lineHeight: 22,
+    marginBottom: 8,
+  },
+  eligibilitySection: {
+    marginBottom: 24,
+  },
+  eligibilityTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 16,
+  },
+  eligibilityText: {
+    fontSize: 15,
+    color: '#333',
+    lineHeight: 22,
+    marginBottom: 8,
+  },
+  continueButton: {
+    backgroundColor: '#434fa8',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  continueButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
