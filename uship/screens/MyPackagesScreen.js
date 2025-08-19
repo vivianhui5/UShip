@@ -15,6 +15,8 @@ export default function MyPackagesScreen({ navigation }) {
   const [activeTab, setActiveTab] = useState('active');
   const [expandedPackageId, setExpandedPackageId] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [orderToCancel, setOrderToCancel] = useState(null);
   const { customerProfile } = useAuth();
 
   useEffect(() => {
@@ -176,6 +178,96 @@ export default function MyPackagesScreen({ navigation }) {
     }
   };
 
+  const handleCancelOrder = async (order) => {
+    if (!customerProfile?.id) {
+      Alert.alert('Error', 'No customer profile available');
+      return;
+    }
+
+    // Set the order to cancel and show the modal
+    setOrderToCancel(order);
+    setShowCancelModal(true);
+  };
+
+  const confirmCancelOrder = async () => {
+    if (!orderToCancel) return;
+
+    try {
+      // Call the cancel order function
+      const { cancelOrder } = await import('../services/orderServiceNew');
+      
+      const result = await cancelOrder(orderToCancel.id);
+      
+      if (result.success) {
+        // Update the order status to cancelled in local state
+        setOrders(prevOrders => prevOrders.map(o => 
+          o.id === orderToCancel.id 
+            ? { ...o, status: 'cancelled', cancelledAt: new Date() }
+            : o
+        ));
+
+        // If order has a driver, send cancellation message
+        if (orderToCancel.driverId || orderToCancel.acceptedBy?.driverId) {
+          try {
+            const { createOrFindConversation, sendCompleteMessage } = await import('../services/messagingService');
+            
+            const driverId = orderToCancel.driverId || orderToCancel.acceptedBy.driverId;
+            const driverName = orderToCancel.driverName || orderToCancel.acceptedBy.driverName;
+            
+            // Create or find conversation
+            const conversationId = await createOrFindConversation(
+              customerProfile.id,
+              driverId,
+              {
+                id: customerProfile.id,
+                name: customerProfile.username,
+                username: customerProfile.username,
+                email: customerProfile.email
+              },
+              {
+                id: driverId,
+                name: driverName,
+                username: driverName,
+                email: orderToCancel.acceptedBy?.driverEmail || orderToCancel.driverEmail
+              },
+              orderToCancel.id
+            );
+
+            // Send cancellation message
+            await sendCompleteMessage({
+              conversationId,
+              senderId: customerProfile.id,
+              senderName: customerProfile.username,
+              message: `Order from start to end has been cancelled by the customer.`,
+            }, conversationId);
+
+            console.log('✅ Cancellation message sent to driver');
+          } catch (messageError) {
+            console.error('❌ Error sending cancellation message:', messageError);
+            // Don't fail the entire cancellation if message fails
+          }
+        }
+        
+        // Show success message
+        Alert.alert(
+          'Order Cancelled',
+          orderToCancel.driverId || orderToCancel.acceptedBy?.driverId 
+            ? 'Order has been cancelled and the driver has been notified.'
+            : 'Order has been cancelled successfully.'
+        );
+      } else {
+        Alert.alert('Error', result.error || 'Failed to cancel order');
+      }
+    } catch (error) {
+      console.error('Error cancelling order:', error);
+      Alert.alert('Error', 'Failed to cancel order. Please try again.');
+    } finally {
+      // Close modal and reset
+      setShowCancelModal(false);
+      setOrderToCancel(null);
+    }
+  };
+
   const togglePackageExpansion = (packageId) => {
     setExpandedPackageId(expandedPackageId === packageId ? null : packageId);
   };
@@ -258,6 +350,31 @@ export default function MyPackagesScreen({ navigation }) {
           </View>
         </View>
 
+        {/* Action Buttons - Always visible */}
+        <View style={styles.actionButtonsContainer}>
+          {/* Cancel Order Button - Only show for pending or accepted orders */}
+          {(item.status === 'pending' || item.status === 'accepted') && (
+            <TouchableOpacity 
+              style={styles.cancelButton}
+              onPress={() => handleCancelOrder(item)}
+            >
+              <Ionicons name="close-circle" size={20} color="#dc3545" />
+              <Text style={styles.cancelButtonText}>Cancel Order</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Message Driver Button - Only show if there's a driver */}
+          {hasDriver && (
+            <TouchableOpacity 
+              style={styles.messageButton}
+              onPress={() => handleMessageDriver(item)}
+            >
+              <Ionicons name="chatbubble" size={20} color="#434fa8" />
+              <Text style={styles.messageButtonText}>Message Driver</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
         {/* Expanded Details */}
         {isExpanded && (
           <View style={styles.expandedDetails}>
@@ -284,7 +401,7 @@ export default function MyPackagesScreen({ navigation }) {
               </View>
             </View>
 
-            {isOnTheWay && (
+            {isOnTheWay && isExpanded && (
               <View style={styles.expandedSection}>
                 <Text style={styles.expandedSectionTitle}>Live Tracking</Text>
                 {(() => {
@@ -320,6 +437,7 @@ export default function MyPackagesScreen({ navigation }) {
                   console.log('✅ Valid coordinates found, rendering LiveLocationTracker');
                   return (
                     <LiveLocationTracker
+                      key={`tracker-${item.id}`}
                       orderId={item.id}
                       destinationCoords={item.destinationCoords}
                       compact={true}
@@ -350,16 +468,6 @@ export default function MyPackagesScreen({ navigation }) {
                 </View>
               </View>
             )}
-
-            {hasDriver && (
-              <TouchableOpacity 
-                style={styles.messageButton}
-                onPress={() => handleMessageDriver(item)}
-              >
-                <Ionicons name="chatbubble" size={20} color="#434fa8" />
-                <Text style={styles.messageButtonText}>Message Driver</Text>
-              </TouchableOpacity>
-            )}
           </View>
         )}
       </View>
@@ -378,9 +486,10 @@ export default function MyPackagesScreen({ navigation }) {
   const currentPackages = orders.filter(order => {
     if (activeTab === 'active') {
       return ['pending', 'accepted', 'picked-up', 'in_transit', 'on-the-way'].includes(order.status);
-    } else {
+    } else if (activeTab === 'completed') {
       return order.status === 'delivered';
     }
+    return false;
   });
   const isEmpty = currentPackages.length === 0;
 
@@ -398,7 +507,7 @@ export default function MyPackagesScreen({ navigation }) {
             onPress={() => setActiveTab('active')}
           >
             <Text style={[styles.tabText, activeTab === 'active' && styles.activeTabText]}>
-              Active ({orders.filter(o => o.status !== 'delivered').length})
+              Active ({orders.filter(o => ['pending', 'accepted', 'picked-up', 'in_transit', 'on-the-way'].includes(o.status)).length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -409,6 +518,7 @@ export default function MyPackagesScreen({ navigation }) {
               Delivered ({orders.filter(o => o.status === 'delivered').length})
             </Text>
           </TouchableOpacity>
+
         </View>
       </View>
 
@@ -439,6 +549,61 @@ export default function MyPackagesScreen({ navigation }) {
           }
           showsVerticalScrollIndicator={false}
         />
+      )}
+
+      {/* Cancel Order Modal */}
+      {showCancelModal && orderToCancel && (
+        <TouchableOpacity 
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => {
+            setShowCancelModal(false);
+            setOrderToCancel(null);
+          }}
+        >
+          <TouchableOpacity 
+            style={styles.modalContainer}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <TouchableOpacity 
+              style={styles.modalCloseButton}
+              onPress={() => {
+                setShowCancelModal(false);
+                setOrderToCancel(null);
+              }}
+            >
+              <Ionicons name="close" size={24} color="#666" />
+            </TouchableOpacity>
+            
+            <View style={styles.modalHeader}>
+              <Ionicons name="warning" size={32} color="#dc3545" />
+              <Text style={styles.modalTitle}>Cancel Order</Text>
+            </View>
+            
+            <View style={styles.modalContent}>
+              <Text style={styles.modalMessage}>
+                Are you sure you want to cancel this order? This action cannot be undone.
+              </Text>
+              
+              {orderToCancel.status === 'accepted' && (
+                <View style={styles.feeWarning}>
+                  <Ionicons name="information-circle" size={20} color="#FFA500" />
+                  <Text style={styles.feeWarningText}>
+                    A 10% cancellation fee will be charged for accepted orders.
+                  </Text>
+                </View>
+              )}
+            </View>
+            
+            <TouchableOpacity 
+              style={styles.modalButtonPrimary}
+              onPress={confirmCancelOrder}
+            >
+              <Text style={styles.modalButtonPrimaryText}>Cancel Order</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
       )}
     </View>
   );
@@ -702,6 +867,122 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
     color: '#1a1a1a',
+  },
+  actionButtonsContainer: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 16,
+  },
+  cancelButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    flex: 1,
+  },
+  cancelButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#dc3545',
+    marginLeft: 8,
+  },
+  messageButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    flex: 1,
+  },
+  messageButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#434fa8',
+    marginLeft: 8,
+  },
+  modalOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  modalContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 24,
+    margin: 20,
+    maxWidth: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 8,
+    position: 'relative',
+  },
+  modalHeader: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginTop: 12,
+  },
+  modalContent: {
+    marginBottom: 24,
+  },
+  modalMessage: {
+    fontSize: 16,
+    color: '#333',
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: 16,
+  },
+  feeWarning: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff3cd',
+    padding: 12,
+    borderRadius: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#FFA500',
+  },
+  feeWarningText: {
+    fontSize: 14,
+    color: '#856404',
+    marginLeft: 8,
+    flex: 1,
+    lineHeight: 20,
+  },
+
+  modalCloseButton: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    zIndex: 1,
+    padding: 8,
+  },
+  modalButtonPrimary: {
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    backgroundColor: '#dc3545',
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  modalButtonPrimaryText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
   },
 
 }); 

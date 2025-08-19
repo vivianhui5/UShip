@@ -28,6 +28,7 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
   const [showEmailExistsModal, setShowEmailExistsModal] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const totalSteps = 4;
 
@@ -438,16 +439,28 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
 
       <View style={styles.inputGroup}>
         <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Create a password"
-          placeholderTextColor="#999"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCapitalize="none"
-          autoComplete="new-password"
-        />
+        <View style={styles.passwordInputContainer}>
+          <TextInput
+            style={styles.passwordInput}
+            placeholder="Create a password"
+            placeholderTextColor="#999"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="new-password"
+          />
+          <TouchableOpacity
+            style={styles.eyeIcon}
+            onPress={() => setShowPassword(!showPassword)}
+          >
+            <Ionicons 
+              name={showPassword ? "eye-outline" : "eye-off-outline"} 
+              size={20} 
+              color="#6b7280" 
+            />
+          </TouchableOpacity>
+        </View>
         <Text style={styles.passwordHint}>
           Must be at least 6 characters long
         </Text>
@@ -947,5 +960,24 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  passwordInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+  },
+  passwordInput: {
+    flex: 1,
+    fontSize: 16,
+    color: '#1a1a1a',
+    paddingRight: 10, // Space for eye icon
+  },
+  eyeIcon: {
+    padding: 8,
   },
 }); 

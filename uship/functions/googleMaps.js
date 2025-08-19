@@ -1,4 +1,4 @@
-const {onRequest} = require("firebase-functions/v2/https");
+const functions = require("firebase-functions");
 const {logger} = require("firebase-functions");
 const admin = require("firebase-admin");
 const cors = require("cors");
@@ -25,7 +25,7 @@ const verifyAuthToken = async (req) => {
 
 // ===== GOOGLE MAPS DISTANCE MATRIX API =====
 
-exports.getDistanceMatrixV2 = onRequest(async (req, res) => {
+exports.getDistanceMatrixV2 = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       await verifyAuthToken(req);
@@ -120,7 +120,7 @@ exports.getDistanceMatrixV2 = onRequest(async (req, res) => {
 
 // ===== GOOGLE PLACES AUTOCOMPLETE API =====
 
-exports.addressAutocompleteV2 = onRequest(async (req, res) => {
+exports.addressAutocompleteV2 = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       await verifyAuthToken(req);
@@ -189,7 +189,7 @@ exports.addressAutocompleteV2 = onRequest(async (req, res) => {
 
 // ===== GOOGLE PLACES DETAILS API =====
 
-exports.getPlaceDetailsV2 = onRequest(async (req, res) => {
+exports.getPlaceDetailsV2 = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       await verifyAuthToken(req);
@@ -263,11 +263,15 @@ exports.getPlaceDetailsV2 = onRequest(async (req, res) => {
 
 // ===== COMBINED ADDRESS SEARCH WITH COORDINATES =====
 
-exports.searchAddressesWithCoordsV2 = onRequest(async (req, res) => {
+exports.searchAddressesWithCoordsV2 = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       await verifyAuthToken(req);
-      const {query, maxResults = 5, country = "us"} = req.body;
+      const {
+        query,
+        maxResults = 5,
+        country = "us",
+      } = req.body;
 
       // Input validation
       if (!query || typeof query !== "string") {
@@ -308,7 +312,8 @@ exports.searchAddressesWithCoordsV2 = onRequest(async (req, res) => {
 
       logger.info(
           `Searching for addresses with query: "${query}", ` +
-          `country: ${country}, maxResults: ${maxResults}`,
+          `country: ${country}, ` +
+          `maxResults: ${maxResults}`,
       );
       logger.info(
           `Using API key: ${process.env.GOOGLE_MAPS_API_KEY ?
@@ -318,13 +323,15 @@ exports.searchAddressesWithCoordsV2 = onRequest(async (req, res) => {
       // Step 1: Get autocomplete predictions
       const autocompleteUrl =
         `https://maps.googleapis.com/maps/api/place/autocomplete/json?` +
-        `input=${encodeURIComponent(query)}&components=country:${country}` +
-        `&key=${process.env.GOOGLE_MAPS_API_KEY}`;
+        `input=${encodeURIComponent(query)}&` +
+        `components=country:${country}&` +
+        `key=${process.env.GOOGLE_MAPS_API_KEY}`;
 
       logger.info(
           `Making Google Places autocomplete request: ${
             autocompleteUrl.replace(
-                process.env.GOOGLE_MAPS_API_KEY, "API_KEY_HIDDEN",
+                process.env.GOOGLE_MAPS_API_KEY,
+                "API_KEY_HIDDEN",
             )
           }`,
       );
@@ -358,7 +365,11 @@ exports.searchAddressesWithCoordsV2 = onRequest(async (req, res) => {
               .slice(0, maxResults)
               .map(async (prediction) => {
                 try {
-                  const detailUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${prediction.place_id}&fields=geometry,formatted_address&key=${process.env.GOOGLE_MAPS_API_KEY}`;
+                  const detailUrl =
+                    `https://maps.googleapis.com/maps/api/place/details/json?` +
+                    `place_id=${prediction.place_id}&` +
+                    `fields=geometry,formatted_address&` +
+                    `key=${process.env.GOOGLE_MAPS_API_KEY}`;
                   const detailResponse = await fetch(detailUrl);
                   const detailData = await detailResponse.json();
 

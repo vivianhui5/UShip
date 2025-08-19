@@ -1,4 +1,4 @@
-const {onRequest} = require("firebase-functions/v2/https");
+const functions = require("firebase-functions");
 const {logger} = require("firebase-functions");
 const admin = require("firebase-admin");
 const cors = require("cors");
@@ -59,7 +59,7 @@ const getStripeClient = () => {
 
 // ===== STRIPE PAYMENT FUNCTIONS =====
 
-exports.createStripeCustomer = onRequest(async (req, res) => {
+exports.createStripeCustomer = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       // Verify authentication
@@ -111,7 +111,7 @@ exports.createStripeCustomer = onRequest(async (req, res) => {
   });
 });
 
-exports.createPaymentIntent = onRequest(async (req, res) => {
+exports.createPaymentIntent = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -178,7 +178,7 @@ exports.createPaymentIntent = onRequest(async (req, res) => {
   });
 });
 
-exports.addPaymentMethod = onRequest(async (req, res) => {
+exports.addPaymentMethod = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -227,7 +227,7 @@ exports.addPaymentMethod = onRequest(async (req, res) => {
   });
 });
 
-exports.createSetupIntent = onRequest(async (req, res) => {
+exports.createSetupIntent = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -271,7 +271,7 @@ exports.createSetupIntent = onRequest(async (req, res) => {
   });
 });
 
-exports.getPaymentMethods = onRequest(async (req, res) => {
+exports.getPaymentMethods = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -320,7 +320,7 @@ exports.getPaymentMethods = onRequest(async (req, res) => {
   });
 });
 
-exports.setDefaultPaymentMethod = onRequest(async (req, res) => {
+exports.setDefaultPaymentMethod = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -367,7 +367,7 @@ exports.setDefaultPaymentMethod = onRequest(async (req, res) => {
   });
 });
 
-exports.deletePaymentMethod = onRequest(async (req, res) => {
+exports.deletePaymentMethod = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       await verifyAuthToken(req);

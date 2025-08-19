@@ -23,6 +23,7 @@ export default function LoginScreen({ onSignUp }) {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = async () => {
     if (!email || !password) {
@@ -156,8 +157,18 @@ export default function LoginScreen({ onSignUp }) {
                   placeholderTextColor="#999"
                   value={password}
                   onChangeText={setPassword}
-                  secureTextEntry
+                  secureTextEntry={!showPassword}
                 />
+                <TouchableOpacity
+                  style={styles.eyeIcon}
+                  onPress={() => setShowPassword(!showPassword)}
+                >
+                  <Ionicons 
+                    name={showPassword ? "eye-outline" : "eye-off-outline"} 
+                    size={20} 
+                    color="#6b7280" 
+                  />
+                </TouchableOpacity>
               </View>
 
               {isSignUp && (
@@ -327,6 +338,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#1f2937',
     fontWeight: '500',
+  },
+  eyeIcon: {
+    padding: 8,
   },
 
   // Button Section

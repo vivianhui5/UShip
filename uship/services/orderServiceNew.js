@@ -113,6 +113,22 @@ export const assignDriverToOrder = async (orderId, driverInfo) => {
   throw new Error('Driver assignment not implemented in legacy service. Please use Firebase Functions.');
 };
 
+export const cancelOrder = async (orderId) => {
+  if (useFunctions) {
+    try {
+      console.log('📋 Cancelling order via Firebase Functions...');
+      return await FunctionsService.cancelOrder(orderId);
+    } catch (error) {
+      console.warn('Functions call failed, falling back to legacy order service:', error);
+      useFunctions = false;
+    }
+  }
+  
+  // For legacy service, we'd need to implement this function or use direct Firestore calls
+  console.log('📋 Cancelling order via legacy service...');
+  throw new Error('Order cancellation not implemented in legacy service. Please use Firebase Functions.');
+};
+
 // Utility functions
 export const getFunctionsStatus = () => useFunctions;
 export const setFunctionsMode = (enabled) => { useFunctions = enabled; };

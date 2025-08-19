@@ -1,31 +1,158 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { 
   View, 
   Text, 
   StyleSheet, 
   TextInput, 
   TouchableOpacity, 
-  ScrollView
+  ScrollView,
+  Animated
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as AddressUtils from '../utils/addressUtilsNew';
 
-export default function AddressInput({ 
+const AddressInput = forwardRef(({ 
   label,
   placeholder,
   value,
   onChangeText,
   onSelectAddress,
+  onAddressSelected,
   style,
   icon = "location-outline"
-}) {
+}, ref) => {
   const [predictions, setPredictions] = useState([]);
   const [showPredictions, setShowPredictions] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [recentSearches, setRecentSearches] = useState([]);
+  const [showRecentSearches, setShowRecentSearches] = useState(false);
   const inputRef = useRef(null);
   const searchTimeoutRef = useRef(null);
+  const spinValue = useRef(new Animated.Value(0)).current;
+
+  // Storage key for recent searches
+  const RECENT_SEARCHES_KEY = 'uship_address_input_recent_searches_v1';
+  const MAX_RECENT_SEARCHES = 5;
+
+  // Start spinning animation
+  const startSpinning = () => {
+    spinValue.setValue(0);
+    Animated.loop(
+      Animated.timing(spinValue, {
+        toValue: 1,
+        duration: 1000,
+        useNativeDriver: true,
+      })
+    ).start();
+  };
+
+  // Stop spinning animation
+  const stopSpinning = () => {
+    spinValue.stopAnimation();
+  };
+
+  // Create interpolated rotation value
+  const spin = spinValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
+  // Expose focus method to parent component
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        // Ensure the input shows focused state
+        setIsFocused(true);
+      }
+    }
+  }));
+
+  // Load recent searches from storage
+  const loadRecentSearches = async () => {
+    try {
+      const stored = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
+      
+      if (stored) {
+        const searches = JSON.parse(stored);
+        setRecentSearches(searches);
+      }
+    } catch (error) {
+      console.error('Error loading recent searches:', error);
+    }
+  };
+
+  // Save address to recent searches
+  const saveToRecentSearches = async (address) => {
+    try {
+      let searches = [...recentSearches];
+      
+      // Remove if already exists
+      searches = searches.filter(search => search.address !== address);
+      
+      // Add to beginning
+      searches.unshift({ 
+        address, 
+        timestamp: Date.now(),
+        type: 'recent'
+      });
+      
+      // Keep only the most recent 5
+      searches = searches.slice(0, MAX_RECENT_SEARCHES);
+      
+      // Save to storage
+      await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(searches));
+      setRecentSearches(searches);
+    } catch (error) {
+      console.error('Error saving recent search:', error);
+    }
+  };
+
+  // Handle selecting a recent search
+  const handleSelectRecentSearch = (recentSearch) => {
+    onChangeText(recentSearch.address);
+    setSearchQuery(recentSearch.address);
+    setShowRecentSearches(false);
+    setIsFocused(false);
+    
+    // Call the onAddressSelected callback if provided
+    if (onAddressSelected) {
+      // Create a mock place object for recent searches
+      const mockPlace = {
+        formatted_address: recentSearch.address,
+        place_id: `recent_${Date.now()}`,
+        type: 'recent'
+      };
+      onAddressSelected(mockPlace);
+    }
+  };
+
+  // Clear all recent searches
+  const clearRecentSearches = async () => {
+    try {
+      await AsyncStorage.removeItem(RECENT_SEARCHES_KEY);
+      setRecentSearches([]);
+      setShowRecentSearches(false);
+    } catch (error) {
+      console.error('Error clearing recent searches:', error);
+    }
+  };
+
+  // Test AsyncStorage functionality
+  const testAsyncStorage = async () => {
+    try {
+      // Simple test to ensure AsyncStorage is working
+      await AsyncStorage.setItem('test_key', 'test');
+      await AsyncStorage.removeItem('test_key');
+      return true;
+    } catch (error) {
+      console.error('AsyncStorage test failed:', error);
+      return false;
+    }
+  };
 
   // Debounced search function
   const debouncedSearch = (text) => {
@@ -47,6 +174,8 @@ export default function AddressInput({
     }
 
     setIsLoading(true);
+    startSpinning(); // Start spinning animation
+    
     try {
       const addresses = await AddressUtils.searchAddresses(text, 8); // Get 8 but show 5 initially
       console.log('📍 AddressInput received addresses:', addresses);
@@ -75,6 +204,7 @@ export default function AddressInput({
       setShowPredictions(false);
     } finally {
       setIsLoading(false);
+      stopSpinning(); // Stop spinning animation
     }
   };
 
@@ -85,15 +215,24 @@ export default function AddressInput({
     // Start search after 2 characters
     if (text.trim().length >= 2) {
       debouncedSearch(text);
+      setShowRecentSearches(false);
+    } else if (text.trim().length === 0) {
+      // Show recent searches when input is empty
+      setPredictions([]);
+      setShowPredictions(false);
+      setShowRecentSearches(recentSearches.length > 0);
     } else {
       setPredictions([]);
       setShowPredictions(false);
+      setShowRecentSearches(false);
     }
   };
 
   const handleSelectAddress = async (placeId) => {
     try {
       setIsLoading(true);
+      startSpinning(); // Start spinning animation
+      
       const placeDetails = await AddressUtils.getPlaceDetails(placeId);
       console.log('📍 Selected address details:', placeDetails);
       
@@ -103,13 +242,28 @@ export default function AddressInput({
         setSearchQuery(address);
         onSelectAddress(placeDetails);
         setShowPredictions(false);
+        setShowRecentSearches(false);
         setPredictions([]);
-        setIsFocused(false);
+        
+        // Save to recent searches
+        await saveToRecentSearches(address);
+        
+        // Keep focus on the input after selection
+        setIsFocused(true);
+        if (inputRef.current) {
+          inputRef.current.focus();
+        }
+        
+        // Call the onAddressSelected callback if provided
+        if (onAddressSelected) {
+          onAddressSelected(placeDetails);
+        }
       }
     } catch (error) {
       console.error('Error fetching place details:', error);
     } finally {
       setIsLoading(false);
+      stopSpinning(); // Stop spinning animation
     }
   };
 
@@ -118,25 +272,28 @@ export default function AddressInput({
     setSearchQuery('');
     setPredictions([]);
     setShowPredictions(false);
+    setShowRecentSearches(recentSearches.length > 0);
     setIsFocused(false);
     inputRef.current?.focus();
   };
 
   const handleFocus = () => {
     setIsFocused(true);
-    // Show predictions if we have a search query
-    if (searchQuery.trim().length >= 2) {
+    // Show recent searches if no search query and we have recent searches
+    if (!searchQuery.trim() && recentSearches.length > 0) {
+      setShowRecentSearches(true);
+    } else if (searchQuery.trim().length >= 2) {
+      // Show predictions if we have a search query
       setShowPredictions(true);
     }
   };
 
   const handleBlur = () => {
-    // Delay blur to allow prediction selection
-    setTimeout(() => {
-      if (!showPredictions) {
-        setIsFocused(false);
-      }
-    }, 200);
+    // Remove the delay that was causing issues
+    // Only blur if we're not showing predictions
+    if (!showPredictions) {
+      setIsFocused(false);
+    }
   };
 
   // Close predictions when tapping outside
@@ -145,6 +302,44 @@ export default function AddressInput({
       setPredictions([]);
     }
   }, [isFocused, showPredictions]);
+
+  // Reset internal state when value prop is cleared
+  useEffect(() => {
+    if (!value) {
+      setSearchQuery('');
+      setPredictions([]);
+      setShowPredictions(false);
+    }
+  }, [value]);
+
+  // Load recent searches on component mount
+  useEffect(() => {
+    const initializeStorage = async () => {
+      // Test AsyncStorage first
+      const storageWorking = await testAsyncStorage();
+      if (!storageWorking) {
+        console.error('❌ AsyncStorage is not working properly!');
+        return;
+      }
+      
+      // Load recent searches
+      await loadRecentSearches();
+    };
+    
+    initializeStorage();
+    
+    // Cleanup function to stop animation on unmount
+    return () => {
+      stopSpinning();
+    };
+  }, []);
+
+  // Add a function to handle input press to ensure focus
+  const handleInputPress = () => {
+    if (inputRef.current) {
+      inputRef.current.focus();
+    }
+  };
 
   return (
     <View style={[styles.container, style]}>
@@ -173,16 +368,23 @@ export default function AddressInput({
             autoCorrect={false}
             placeholderTextColor="#999"
             returnKeyType="search"
+            onPressIn={handleInputPress}
+            contextMenuHidden={true}
+            selectTextOnFocus={false}
           />
           {isLoading && (
             <View style={styles.loadingIndicator}>
-              <Ionicons name="sync" size={16} color="#434fa8" style={styles.spinningIcon} />
+              <Animated.View style={{ transform: [{ rotate: spin }] }}>
+                <Ionicons name="sync" size={16} color="#434fa8" />
+              </Animated.View>
             </View>
           )}
           {(searchQuery || value) && (
             <TouchableOpacity 
               onPress={handleClear}
               style={styles.clearButton}
+              activeOpacity={0.7}
+              delayPressIn={0}
             >
               <Ionicons name="close-circle" size={20} color="#999" />
             </TouchableOpacity>
@@ -190,14 +392,64 @@ export default function AddressInput({
         </View>
       </View>
       
+      {/* Recent Searches Container */}
+      {showRecentSearches && recentSearches.length > 0 && (
+        <View style={styles.recentSearchesContainer}>
+          <View style={styles.recentSearchesHeader}>
+            <Text style={styles.recentSearchesTitle}>Recent Searches</Text>
+            {recentSearches.length > 0 && (
+              <TouchableOpacity onPress={clearRecentSearches} style={styles.clearRecentSearchesButton}>
+                <Ionicons name="close-circle" size={18} color="#999" />
+              </TouchableOpacity>
+            )}
+          </View>
+          <ScrollView 
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="always"
+            nestedScrollEnabled={true}
+            style={styles.recentSearchesScrollView}
+            scrollEventThrottle={16}
+            bounces={false}
+            overScrollMode="never"
+          >
+            {recentSearches.map((recentSearch, index) => (
+              <TouchableOpacity
+                key={`${recentSearch.address}_${recentSearch.timestamp}`}
+                style={[
+                  styles.recentSearchItem,
+                  index === recentSearches.length - 1 && styles.recentSearchItemLast
+                ]}
+                onPress={() => handleSelectRecentSearch(recentSearch)}
+                activeOpacity={0.6}
+                delayPressIn={0}
+                delayPressOut={0}
+              >
+                <View style={styles.recentSearchIconContainer}>
+                  <Ionicons name="time-outline" size={16} color="#6b7280" />
+                </View>
+                <View style={styles.recentSearchTextContainer}>
+                  <Text style={styles.recentSearchText} numberOfLines={1}>
+                    {recentSearch.address}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={14} color="#ccc" />
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+      
       {/* Inline Predictions Container - Now pushes content down */}
       {showPredictions && predictions.length > 0 && (
         <View style={styles.predictionsContainer}>
           <ScrollView 
             showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
+            keyboardShouldPersistTaps="always"
             nestedScrollEnabled={true}
             style={styles.predictionsScrollView}
+            scrollEventThrottle={16}
+            bounces={false}
+            overScrollMode="never"
           >
             {predictions.map((prediction, index) => (
               <TouchableOpacity
@@ -207,7 +459,9 @@ export default function AddressInput({
                   index === predictions.length - 1 && styles.predictionItemLast
                 ]}
                 onPress={() => handleSelectAddress(prediction.place_id)}
-                activeOpacity={0.7}
+                activeOpacity={0.6}
+                delayPressIn={0}
+                delayPressOut={0}
               >
                 <View style={styles.predictionIconContainer}>
                   <Ionicons name="location" size={16} color="#434fa8" />
@@ -230,7 +484,7 @@ export default function AddressInput({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {
@@ -352,4 +606,72 @@ const styles = StyleSheet.create({
     color: '#666',
     lineHeight: 14,
   },
+
+  // Recent Searches Container
+  recentSearchesContainer: {
+    marginTop: 10,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
+    maxHeight: 120, // Reduced height for recent searches
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+    zIndex: 9998,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  recentSearchesHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e1e5e9',
+  },
+  recentSearchesTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+  },
+  clearRecentSearchesButton: {
+    padding: 4,
+  },
+  recentSearchesScrollView: {
+    maxHeight: 120,
+  },
+  recentSearchItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f2f5',
+  },
+  recentSearchItemLast: {
+    borderBottomWidth: 0,
+  },
+  recentSearchIconContainer: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#e0e7ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  recentSearchTextContainer: {
+    flex: 1,
+  },
+  recentSearchText: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '500',
+  },
 });
+
+export default AddressInput;

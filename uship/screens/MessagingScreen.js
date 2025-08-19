@@ -550,7 +550,11 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
   // Show individual conversation messages
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView 
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+    >
       {console.log('🎯 Rendering conversation view with:', { selectedConversationId, selectedOrderId, messagesLength: messages.length })}
       {/* Conversation Header */}
       <View style={styles.pageHeader}>
@@ -629,7 +633,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
           </View>
         </View>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

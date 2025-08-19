@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AddressInput from '../components/AddressInput';
@@ -11,6 +11,10 @@ import { getCoordinatesWithCache } from '../utils/distanceUtilsNew';
 
 export default function RequestScreen({ navigation }) {
   const { customerProfile } = useAuth();
+  
+  // Refs for address inputs
+  const pickupAddressRef = useRef(null);
+  const destinationAddressRef = useRef(null);
   
   // Form data state
   const [formData, setFormData] = useState({
@@ -401,6 +405,7 @@ export default function RequestScreen({ navigation }) {
             
             <View style={styles.addressInputsContainer}>
               <AddressInput
+                ref={pickupAddressRef}
                 label="Pickup Address *"
                 value={formData.pickupAddress}
                 onChangeText={(text) => setFormData({...formData, pickupAddress: text})}
@@ -408,11 +413,22 @@ export default function RequestScreen({ navigation }) {
                   console.log('Selected pickup address:', place);
                   setFormData({...formData, pickupAddress: place.formatted_address});
                 }}
+                onAddressSelected={(place) => {
+                  // Auto-focus to destination address after selecting pickup
+                  setTimeout(() => {
+                    if (destinationAddressRef.current) {
+                      destinationAddressRef.current.focus();
+                      // Add a small visual feedback that focus has moved
+                      console.log('Auto-focusing to destination address');
+                    }
+                  }, 150); // Slightly longer delay for better UX
+                }}
                 placeholder="Enter pickup address"
                 icon="location"
               />
 
               <AddressInput
+                ref={destinationAddressRef}
                 label="Destination Address *"
                 value={formData.destinationAddress}
                 onChangeText={(text) => setFormData({...formData, destinationAddress: text})}

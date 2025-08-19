@@ -114,6 +114,10 @@ export const assignDriverToOrder = async (orderId, driverInfo) => {
   return await callFunction('assignDriverToOrder', { orderId, driverInfo });
 };
 
+export const cancelOrder = async (orderId) => {
+  return await callFunction('cancelOrder', { orderId });
+};
+
 export const chargeCustomerForOrder = async (orderId, paymentMethodId, amount) => {
   return await callFunction('processOrderPayment', { orderId, paymentMethodId, amount });
 };

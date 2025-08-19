@@ -1,4 +1,4 @@
-const {onRequest} = require("firebase-functions/v2/https");
+const functions = require("firebase-functions");
 const {logger} = require("firebase-functions");
 const admin = require("firebase-admin");
 const cors = require("cors");
@@ -25,7 +25,7 @@ const verifyAuthToken = async (req) => {
 
 // ===== SUBMIT DRIVER REVIEW =====
 
-exports.submitDriverReview = onRequest(async (req, res) => {
+exports.submitDriverReview = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const decodedToken = await verifyAuthToken(req);
@@ -227,7 +227,7 @@ exports.submitDriverReview = onRequest(async (req, res) => {
 
 // ===== GET DRIVER REVIEWS =====
 
-exports.getDriverReviews = onRequest(async (req, res) => {
+exports.getDriverReviews = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       logger.info("🚀 getDriverReviews function called");
@@ -357,7 +357,7 @@ exports.getDriverReviews = onRequest(async (req, res) => {
 
 // ===== GET REVIEW ELIGIBILITY =====
 
-exports.checkReviewEligibility = onRequest(async (req, res) => {
+exports.checkReviewEligibility = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const decodedToken = await verifyAuthToken(req);

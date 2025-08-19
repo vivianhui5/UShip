@@ -10,6 +10,7 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   const safeOrderId = String(orderId || '');
   const safePaused = Boolean(isPaused);
   const safeCompact = Boolean(compact);
+  const mapRef = React.useRef(null);
   
   // Early return if invalid props
   if (!safeOrderId) {
@@ -175,6 +176,8 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
         <View style={styles.locationInfo}>
           <View style={styles.mapContainer}>
             <MapView
+              ref={mapRef}
+              key={`map-${safeOrderId}`}
               provider={Platform.OS === 'ios' ? undefined : PROVIDER_GOOGLE}
               style={styles.map}
               initialRegion={{
@@ -195,32 +198,35 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
               tracksViewChanges={false}
             >
               <Marker
+                identifier={`driver-${safeOrderId}`}
                 coordinate={{
                   latitude: driverLocation.latitude || 0,
                   longitude: driverLocation.longitude || 0,
                 }}
-
                 anchor={{ x: 0.5, y: 0.5 }}
               >
                 <View style={styles.markerContainer}>
-                  <Ionicons name="location" size={24} color="#007AFF" />
+                  <Ionicons name="car" size={24} color="#434fa8" />
                 </View>
               </Marker>
-              
-              {destinationCoords && (destinationCoords.latitude || destinationCoords.lat) && (destinationCoords.longitude || destinationCoords.lon) ? (
-                <Marker
-                  coordinate={{
-                    latitude: destinationCoords.latitude || destinationCoords.lat || 0,
-                    longitude: destinationCoords.longitude || destinationCoords.lon || 0,
-                  }}
-                  anchor={{ x: 0.5, y: 1.0 }}
-                >
-                  <View style={styles.destinationMarkerContainer}>
-                    <Ionicons name="flag" size={24} color="#FF9500" />
-                  </View>
-                </Marker>
-              ) : null}
             </MapView>
+            
+            {/* Center/Reset Button */}
+            <TouchableOpacity 
+              style={styles.centerButton}
+              onPress={() => {
+                if (mapRef && mapRef.current) {
+                  mapRef.current.animateToRegion({
+                    latitude: driverLocation.latitude,
+                    longitude: driverLocation.longitude,
+                    latitudeDelta: 0.005,
+                    longitudeDelta: 0.005,
+                  }, 1000);
+                }
+              }}
+            >
+              <Ionicons name="locate" size={20} color="#434fa8" />
+            </TouchableOpacity>
           </View>
 
           {driverLocation.speed && driverLocation.speed > 0 ? (
@@ -508,5 +514,20 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#007AFF',
     fontWeight: '500',
+  },
+  centerButton: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    padding: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: '#e1e5e9',
   },
 }); 

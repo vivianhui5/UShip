@@ -1,4 +1,4 @@
-const {onRequest} = require("firebase-functions/v2/https");
+const functions = require("firebase-functions");
 const {logger} = require("firebase-functions");
 const admin = require("firebase-admin");
 const cors = require("cors");
@@ -35,7 +35,7 @@ const verifyAuthToken = async (req) => {
 
 const db = admin.firestore();
 
-exports.createOrder = onRequest(async (req, res) => {
+exports.createOrder = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -66,7 +66,7 @@ exports.createOrder = onRequest(async (req, res) => {
   });
 });
 
-exports.updateOrderStatus = onRequest(async (req, res) => {
+exports.updateOrderStatus = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -111,7 +111,7 @@ exports.updateOrderStatus = onRequest(async (req, res) => {
   });
 });
 
-exports.processOrderPayment = onRequest(async (req, res) => {
+exports.processOrderPayment = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -184,7 +184,7 @@ exports.processOrderPayment = onRequest(async (req, res) => {
   });
 });
 
-exports.getUserOrders = onRequest(async (req, res) => {
+exports.getUserOrders = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -223,7 +223,7 @@ exports.getUserOrders = onRequest(async (req, res) => {
   });
 });
 
-exports.getAllOrders = onRequest(async (req, res) => {
+exports.getAllOrders = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       await verifyAuthToken(req);
@@ -254,7 +254,7 @@ exports.getAllOrders = onRequest(async (req, res) => {
   });
 });
 
-exports.assignDriverToOrder = onRequest(async (req, res) => {
+exports.assignDriverToOrder = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
       const user = await verifyAuthToken(req);
@@ -296,6 +296,61 @@ exports.assignDriverToOrder = onRequest(async (req, res) => {
       res.json({success: true, orderId, driverId: driverInfo.driverId});
     } catch (error) {
       logger.error("Error assigning driver to order:", error);
+      res.status(500).json({error: error.message});
+    }
+  });
+});
+
+// ===== CANCEL ORDER =====
+
+exports.cancelOrder = functions.https.onRequest(async (req, res) => {
+  return corsHandler(req, res, async () => {
+    try {
+      const user = await verifyAuthToken(req);
+      const {orderId} = req.body;
+
+      if (!orderId) {
+        return res.status(400).json({
+          error: "Order ID is required",
+        });
+      }
+
+      const orderRef = db.collection("orders").doc(orderId);
+      const orderDoc = await orderRef.get();
+
+      if (!orderDoc.exists) {
+        return res.status(404).json({error: "Order not found"});
+      }
+
+      const orderData = orderDoc.data();
+
+      // Only allow the customer who created the order to cancel it
+      if (user.uid !== orderData.userId) {
+        return res.status(403).json({error: "Unauthorized: Only the customer can cancel this order"});
+      }
+
+      // Check if order can be cancelled (only pending or accepted orders)
+      if (!["pending", "accepted"].includes(orderData.status)) {
+        return res.status(400).json({error: "Cannot cancel an order that is already picked up, in transit, or delivered"});
+      }
+
+      // Client will notify driver via messaging service after successful cancellation
+      if (orderData.driverId || (orderData.acceptedBy && orderData.acceptedBy.driverId)) {
+        // no-op on server
+      }
+
+      // Update order status to cancelled instead of deleting
+      await orderRef.update({
+        status: "cancelled",
+        cancelledAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      console.log(`✅ Order ${orderId} status updated to cancelled`);
+
+      res.json({success: true, message: "Order cancelled successfully"});
+    } catch (error) {
+      logger.error("Error cancelling order:", error);
       res.status(500).json({error: error.message});
     }
   });

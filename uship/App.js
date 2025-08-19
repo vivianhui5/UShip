@@ -17,7 +17,7 @@ import MyPackagesScreen from './screens/MyPackagesScreen';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 // Import messaging service to get unread count
-import { getUserConversations } from './services/messagingService';
+import { subscribeToConversations } from './services/messagingService';
 
 const Tab = createBottomTabNavigator();
 
@@ -26,29 +26,22 @@ function MainApp() {
   const { currentUser, customerProfile, profileLoading } = useAuth();
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   const [showProfileCreation, setShowProfileCreation] = useState(false);
-
+  
+  // Set up global real-time listener for unread counts (works on all screens)
   useEffect(() => {
-    if (customerProfile) {
-      loadUnreadCount();
-      // Set up interval to periodically check for new messages
-      const interval = setInterval(loadUnreadCount, 30000); // Check every 30 seconds
-      return () => clearInterval(interval);
-    }
-  }, [customerProfile]);
-
-  const loadUnreadCount = async () => {
-    if (!customerProfile) return;
+    if (!customerProfile?.id) return;
     
-    try {
-      const conversations = await getUserConversations(customerProfile.id);
-      const unreadCount = conversations.reduce((total, conv) => {
-        return total + (conv.unreadCount || 0);
-      }, 0);
-      setTotalUnreadCount(unreadCount);
-    } catch (error) {
-      console.error('Error loading unread count:', error);
-    }
-  };
+    const unsubscribe = subscribeToConversations(customerProfile.id, (conversations) => {
+      const totalUnread = conversations.reduce((total, conv) => total + (conv.unreadCount || 0), 0);
+      setTotalUnreadCount(totalUnread);
+    });
+    
+    return unsubscribe;
+  }, [customerProfile?.id]);
+
+
+
+
 
   const MessagesTabIcon = ({ focused, color, size }) => {
     const iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
