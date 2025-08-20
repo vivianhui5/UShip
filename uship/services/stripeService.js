@@ -362,7 +362,7 @@ export const chargeCustomerForOrder = async (customerId, paymentMethodId, amount
     params.append('confirm', 'true'); // Automatically confirm the payment
     params.append('metadata[orderId]', orderId);
     params.append('metadata[type]', 'delivery_payment');
-    params.append('description', `UShip delivery payment for order ${orderId}`);
+    params.append('description', `BoxRides delivery payment for order ${orderId}`);
 
     const response = await fetch(`${API_URL}/payment_intents`, {
       method: 'POST',

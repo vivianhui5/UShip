@@ -33,8 +33,8 @@ const AddressInput = forwardRef(({
   const searchTimeoutRef = useRef(null);
   const spinValue = useRef(new Animated.Value(0)).current;
 
-  // Storage key for recent searches
-  const RECENT_SEARCHES_KEY = 'uship_address_input_recent_searches_v1';
+  // Storage key for recent searches - make it unique per input type
+  const RECENT_SEARCHES_KEY = `uship_address_input_recent_searches_${label?.toLowerCase().replace(/\s+/g, '_') || 'default'}_v1`;
   const MAX_RECENT_SEARCHES = 5;
 
   // Start spinning animation
@@ -341,8 +341,15 @@ const AddressInput = forwardRef(({
     }
   };
 
+  // Calculate z-index based on label to ensure proper layering
+  const getZIndex = () => {
+    if (label?.toLowerCase().includes('destination')) return 2000;
+    if (label?.toLowerCase().includes('pickup')) return 1000;
+    return 1000;
+  };
+
   return (
-    <View style={[styles.container, style]}>
+    <View style={[styles.container, style, { zIndex: getZIndex() }]}>
       <View style={styles.inputGroup}>
         <Text style={styles.label}>{label}</Text>
         <View style={[
@@ -404,13 +411,14 @@ const AddressInput = forwardRef(({
             )}
           </View>
           <ScrollView 
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator={true}
             keyboardShouldPersistTaps="always"
             nestedScrollEnabled={true}
             style={styles.recentSearchesScrollView}
             scrollEventThrottle={16}
-            bounces={false}
-            overScrollMode="never"
+            bounces={true}
+            overScrollMode="always"
+            contentContainerStyle={styles.recentSearchesContentContainer}
           >
             {recentSearches.map((recentSearch, index) => (
               <TouchableOpacity
@@ -489,7 +497,6 @@ const AddressInput = forwardRef(({
 const styles = StyleSheet.create({
   container: {
     marginBottom: 20,
-    zIndex: 1000,
     overflow: 'visible',
     position: 'relative',
   },
@@ -561,7 +568,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 6,
     elevation: 4,
-    zIndex: 9999,
+    zIndex: 10000,
     position: 'relative', // Changed from absolute to relative
     overflow: 'hidden',
   },
@@ -614,13 +621,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#e1e5e9',
-    maxHeight: 120, // Reduced height for recent searches
+    maxHeight: 200, // Increased height to allow proper scrolling
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 2,
-    zIndex: 9998,
+    zIndex: 9999,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -629,9 +636,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#e1e5e9',
+    minHeight: 40,
   },
   recentSearchesTitle: {
     fontSize: 14,
@@ -642,15 +650,19 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   recentSearchesScrollView: {
-    maxHeight: 120,
+    maxHeight: 200,
+  },
+  recentSearchesContentContainer: {
+    flexGrow: 1,
   },
   recentSearchItem: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#f0f2f5',
+    minHeight: 44,
   },
   recentSearchItemLast: {
     borderBottomWidth: 0,

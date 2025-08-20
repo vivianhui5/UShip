@@ -111,7 +111,7 @@ export default function LoginScreen({ onSignUp }) {
           <View style={styles.formContainer}>
             <View style={styles.formHeader}>
               <Text style={styles.formTitle}>
-                {isSignUp ? 'Join UShip' : 'Welcome Back'}
+                {isSignUp ? 'Join BoxRides' : 'Welcome Back'}
               </Text>
               <Text style={styles.formSubtitle}>
                 {isSignUp 

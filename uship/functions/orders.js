@@ -160,7 +160,7 @@ exports.processOrderPayment = functions.https.onRequest(async (req, res) => {
           firebaseUid: user.uid,
           type: "delivery_payment",
         },
-        description: `UShip delivery payment for order ${orderId}`,
+        description: `BoxRides delivery payment for order ${orderId}`,
       });
 
       if (paymentIntent.status === "succeeded") {

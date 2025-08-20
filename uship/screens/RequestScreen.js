@@ -45,6 +45,7 @@ export default function RequestScreen({ navigation }) {
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [showPackageIdModal, setShowPackageIdModal] = useState(false);
   const [createdOrderId, setCreatedOrderId] = useState(null);
+  const [createdVerificationCode, setCreatedVerificationCode] = useState(null);
 
   // Load default payment method when component mounts
   useEffect(() => {
@@ -224,8 +225,8 @@ export default function RequestScreen({ navigation }) {
 
       console.log('Order data:', orderData);
       
-      const orderId = await createOrder(orderData);
-      console.log('Order created successfully:', orderId);
+      const orderResult = await createOrder(orderData);
+      console.log('Order created successfully:', orderResult);
 
       // Clear the form immediately after successful order creation
       setFormData({
@@ -241,8 +242,9 @@ export default function RequestScreen({ navigation }) {
       setSelectedDate(getTwoDaysFromNow());
       setSelectedPaymentMethod(null);
 
-      // Show package ID modal
-      setCreatedOrderId(orderId);
+      // Show package ID modal with verification code
+      setCreatedOrderId(orderResult.orderId);
+      setCreatedVerificationCode(orderResult.verificationCode);
       setShowPackageIdModal(true);
     } catch (error) {
       console.error('Error creating order:', error);
@@ -714,12 +716,12 @@ export default function RequestScreen({ navigation }) {
                 </Text>
               </View>
 
-              {/* Package ID Section */}
+              {/* Verification Code Section */}
               <View style={styles.packageIdSection}>
-                <Text style={styles.packageIdLabel}>Unique Order ID:</Text>
-                <Text style={styles.packageIdText}>{createdOrderId ? createdOrderId.slice(-6) : ''}</Text>
+                <Text style={styles.packageIdLabel}>Verification Code:</Text>
+                <Text style={styles.packageIdText}>{createdVerificationCode || 'Loading...'}</Text>
                 <Text style={styles.packageIdNote}>
-                  Drivers will need this Order ID written on your packageto pickup your package. You can also find this ID in the My Packages screen.
+                  Drivers will need this verification code written on your package to pickup your package. You can also find this code in the My Packages screen.
                 </Text>
               </View>
               
@@ -727,13 +729,13 @@ export default function RequestScreen({ navigation }) {
               <View style={styles.instructionsSection}>
                 <Text style={styles.instructionsTitle}>📦 Package Labeling Instructions:</Text>
                 <Text style={styles.instructionsText}>
-                  • Write this ID clearly on your package with a permanent marker
+                  • Write this verification code clearly on your package with a permanent marker
                 </Text>
                 <Text style={styles.instructionsText}>
-                  • Or tape a printed label with this ID
+                  • Or tape a printed label with this verification code
                 </Text>
                 <Text style={styles.instructionsText}>
-                  • Make sure the ID is visible and won't come off during transport
+                  • Make sure the verification code is visible and won't come off during transport
                 </Text>
                 <Text style={styles.instructionsText}>
                   • No need to label anything else on the package – no address, barcode, etc.
