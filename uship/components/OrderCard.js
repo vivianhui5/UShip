@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { formatDate, formatDeadline } from '../utils/dateUtils';
 import { getDeadlineUrgency } from '../utils/distanceUtils';
+import { formatVerificationCode } from '../utils/codeUtils';
 import ReviewSection from './ReviewSection';
 
 const OrderCard = ({ 
@@ -17,7 +18,10 @@ const OrderCard = ({
     <View style={styles.orderCard}>
       <View style={styles.orderHeader}>
         <Text style={styles.priceText}>${order.bidPrice}</Text>
-        <Text style={styles.dateText}>Created: {formatDate(order.createdAt)}</Text>
+        <View style={styles.headerRight}>
+          <Text style={styles.verificationCodeText}>Code: {formatVerificationCode(order.verificationCode)}</Text>
+          <Text style={styles.dateText}>Created: {formatDate(order.createdAt)}</Text>
+        </View>
       </View>
 
       {/* Time Information */}
@@ -74,7 +78,7 @@ const OrderCard = ({
 
       <View style={styles.customerInfo}>
         <Text style={styles.customerLabel}>Customer:</Text>
-        <Text style={styles.customerText}>{order.userName}</Text>
+        <Text style={styles.customerText}>{order.customerName || order.userName || 'Unknown Customer'}</Text>
       </View>
 
       {order.notes && (
@@ -122,6 +126,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 12,
+  },
+  headerRight: {
+    alignItems: 'flex-end',
+  },
+  verificationCodeText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#434fa8',
+    marginBottom: 4,
+    fontFamily: 'monospace', // Use monospace font for better code readability
   },
   priceText: {
     fontSize: 24,

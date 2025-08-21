@@ -12,6 +12,14 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   const safeCompact = Boolean(compact);
   const mapRef = React.useRef(null);
   
+  // Debug logging for props
+  console.log('🎯 LiveLocationTracker initialized with:', {
+    orderId: safeOrderId,
+    destinationCoords: destinationCoords,
+    destinationCoordsType: typeof destinationCoords,
+    destinationCoordsKeys: destinationCoords ? Object.keys(destinationCoords) : null
+  });
+  
   // Early return if invalid props
   if (!safeOrderId) {
     return (
@@ -27,54 +35,102 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   const [isActive, setIsActive] = useState(false);
   const [error, setError] = useState(null);
   const [isMounted, setIsMounted] = useState(true);
+  const [subscriptionActive, setSubscriptionActive] = useState(false);
 
   useEffect(() => {
     if (!safeOrderId) {
       return;
     }
 
+    console.log('🎯 Setting up driver location subscription for order:', safeOrderId);
+    setSubscriptionActive(true);
+    
     const unsubscribe = subscribeToDriverLocation(safeOrderId, async (location, paused = false) => {
+      if (!isMounted) return;
+      
+      const now = new Date();
+      console.log('📍 Driver location update received at', now.toLocaleTimeString(), {
+        orderId: safeOrderId,
+        hasLocation: !!location,
+        paused: paused,
+        longitude: location?.longitude,
+        timestamp: location?.timestamp
+      });
+      
       if (location) {
-        console.log('Received driver location:', {
-          latitude: location.latitude,
-          longitude: location.longitude,
-          timestamp: location.timestamp
-        });
-        
-        // Store location directly like the working driver app
+        // Store location directly and update timestamp
         setDriverLocation(location);
-        setLastUpdate(new Date());
-        setIsActive(true);
         
-        // Calculate ETA like the working version
-        if (destinationCoords && (destinationCoords.latitude || destinationCoords.lat) && (destinationCoords.longitude || destinationCoords.lon)) {
-          const normalizedDestination = {
-            latitude: destinationCoords.latitude || destinationCoords.lat,
-            longitude: destinationCoords.longitude || destinationCoords.lon
-          };
-          
+        // Ensure timestamp is a proper Date object
+        let updateTime = now;
+        if (location.timestamp) {
           try {
-            console.log('🚗 Calculating ETA using Google Maps...');
-            const etaInfo = await getEstimatedArrivalTime(location, normalizedDestination);
-            setEta(etaInfo);
-            console.log('✅ ETA calculated:', etaInfo);
-          } catch (error) {
-            console.error('❌ Error calculating ETA:', error);
-            setEta(null);
+            updateTime = location.timestamp instanceof Date ? location.timestamp : new Date(location.timestamp);
+            // Validate the Date object
+            if (isNaN(updateTime.getTime())) {
+              console.warn('Invalid timestamp from location:', location.timestamp);
+              updateTime = now;
+            }
+          } catch (timeError) {
+            console.warn('Error parsing timestamp:', location.timestamp, timeError);
+            updateTime = now;
+          }
+        }
+        
+        console.log('🕒 Setting lastUpdate to:', updateTime);
+        setLastUpdate(updateTime);
+        setIsActive(!paused);
+        setError(null);
+        
+        // Calculate ETA if we have destination coordinates
+        if (destinationCoords) {
+          console.log('🎯 Processing destinationCoords for ETA:', destinationCoords);
+          
+          const lat = destinationCoords.latitude || destinationCoords.lat;
+          const lon = destinationCoords.longitude || destinationCoords.lon;
+          
+          console.log('🎯 Extracted coordinates - lat:', lat, 'lon:', lon);
+          
+          if (lat && lon) {
+            const normalizedDestination = {
+              latitude: lat,
+              longitude: lon
+            };
+            
+            console.log('🎯 Normalized destination for ETA:', normalizedDestination);
+            
+            try {
+              const etaResult = await getEstimatedArrivalTime(location, normalizedDestination);
+              if (etaResult && isMounted) {
+                console.log('✅ ETA calculated successfully:', etaResult);
+                setEta(etaResult);
+              }
+            } catch (etaError) {
+              console.warn('Failed to calculate ETA:', etaError);
+            }
+          } else {
+            console.warn('⚠️ Missing latitude or longitude in destinationCoords');
           }
         } else {
-          setEta(null);
+          console.warn('⚠️ No destinationCoords provided');
         }
+      } else {
+        // No location data
+        setDriverLocation(null);
+        setIsActive(false);
+        setEta(null);
       }
     });
 
+    // Cleanup function
     return () => {
-      setIsMounted(false);
+      console.log('🧹 Cleaning up driver location subscription for order:', safeOrderId);
+      setSubscriptionActive(false);
       if (unsubscribe) {
         unsubscribe();
       }
     };
-  }, [safeOrderId]);
+  }, [safeOrderId, destinationCoords, isMounted]);
 
   const formatETA = (minutes) => {
     if (!minutes || typeof minutes !== 'number' || isNaN(minutes) || minutes <= 0) {
@@ -98,12 +154,39 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   const formatLastUpdate = () => {
     try {
       if (!lastUpdate) {
+        console.log('🕒 formatLastUpdate: No lastUpdate value');
         return 'Never';
       }
+      
       const now = new Date();
-      const diffInSeconds = Math.floor((now - lastUpdate) / 1000);
+      
+      // Ensure lastUpdate is a Date object
+      let updateDate = lastUpdate;
+      if (!(lastUpdate instanceof Date)) {
+        try {
+          updateDate = new Date(lastUpdate);
+        } catch (parseError) {
+          console.warn('🕒 Error parsing lastUpdate to Date:', lastUpdate, parseError);
+          return 'Never';
+        }
+      }
+      
+      // Validate the date
+      if (isNaN(updateDate.getTime())) {
+        console.warn('🕒 Invalid lastUpdate date:', lastUpdate);
+        return 'Never';
+      }
+      
+      const diffInSeconds = Math.floor((now - updateDate) / 1000);
+      
+      console.log('🕒 formatLastUpdate calculation:', {
+        now: now.toISOString(),
+        lastUpdate: updateDate.toISOString(),
+        diffInSeconds: diffInSeconds
+      });
       
       if (isNaN(diffInSeconds) || diffInSeconds < 0) {
+        console.warn('🕒 Invalid time difference:', diffInSeconds);
         return 'Never';
       }
       
@@ -120,6 +203,27 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
       console.error('Error in formatLastUpdate:', error);
       return 'Never';
     }
+  };
+
+  // Check if location is stale (older than 10 minutes)
+  const isLocationStale = () => {
+    if (!lastUpdate) return true;
+    
+    const now = new Date();
+    let updateDate = lastUpdate;
+    
+    if (!(lastUpdate instanceof Date)) {
+      try {
+        updateDate = new Date(lastUpdate);
+      } catch (error) {
+        return true;
+      }
+    }
+    
+    if (isNaN(updateDate.getTime())) return true;
+    
+    const diffInMinutes = Math.floor((now - updateDate) / (1000 * 60));
+    return diffInMinutes > 10;
   };
 
   const handleMapPress = () => {
@@ -147,7 +251,9 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
     <View style={safeCompact ? styles.compactContainer : styles.container}>
       <View style={styles.header}>
         <Ionicons name="location-outline" size={24} color="#666" />
-        <Text style={styles.title}>{"Live Location Tracking"}</Text>
+        <Text style={styles.title}>
+          {isLocationStale() ? "Driver Location (Last Known)" : "Live Location Tracking"}
+        </Text>
         {onClose ? (
           <TouchableOpacity onPress={onClose} style={styles.closeButton}>
             <Ionicons name="close" size={24} color="#666" />
@@ -158,13 +264,25 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
       <View style={styles.statusContainer}>
         <View style={styles.statusIndicator}>
           <View style={[styles.activeIndicator, safePaused ? styles.pausedIndicator : null]} />
-          <Text style={[styles.statusText, safePaused ? styles.pausedStatusText : null]}>
-            {safePaused ? "Location sharing paused" : "Driver location is being tracked"}
+          <Text style={[styles.statusText, safePaused ? styles.pausedStatusText : null, isLocationStale() && styles.staleText]}>
+            {safePaused ? "Location sharing paused" : 
+             isLocationStale() ? "Driver location has not been updated recently" : 
+             "Driver location is being tracked"}
           </Text>
         </View>
-        <Text style={styles.lastUpdateText}>
-          {"Last update: " + String(formatLastUpdate() || 'Never')}
-        </Text>
+        
+        <View style={styles.updateInfoContainer}>
+          <Text style={[styles.lastUpdateText, isLocationStale() && styles.staleText]}>
+            {"Last update: " + String(formatLastUpdate() || 'Never')}
+          </Text>
+          <View style={styles.connectionIndicator}>
+            <View style={[styles.connectionDot, subscriptionActive ? styles.connectionDotActive : styles.connectionDotInactive]} />
+            <Text style={[styles.connectionText, isLocationStale() && styles.staleText]}>
+              {isLocationStale() ? 'Stale' : (subscriptionActive ? 'Live' : 'Disconnected')}
+            </Text>
+          </View>
+        </View>
+        
         {safePaused ? (
           <Text style={styles.pausedNote}>
             {"The driver has temporarily paused location sharing. Tracking will resume shortly."}
@@ -211,22 +329,25 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
               </Marker>
             </MapView>
             
-            {/* Center/Reset Button */}
-            <TouchableOpacity 
-              style={styles.centerButton}
-              onPress={() => {
-                if (mapRef && mapRef.current) {
-                  mapRef.current.animateToRegion({
-                    latitude: driverLocation.latitude,
-                    longitude: driverLocation.longitude,
-                    latitudeDelta: 0.005,
-                    longitudeDelta: 0.005,
-                  }, 1000);
-                }
-              }}
-            >
-              <Ionicons name="locate" size={20} color="#434fa8" />
-            </TouchableOpacity>
+            {/* Map Controls */}
+            <View style={styles.mapControls}>
+              {/* Center/Reset Button */}
+              <TouchableOpacity 
+                style={styles.controlButton}
+                onPress={() => {
+                  if (mapRef && mapRef.current) {
+                    mapRef.current.animateToRegion({
+                      latitude: driverLocation.latitude,
+                      longitude: driverLocation.longitude,
+                      latitudeDelta: 0.005,
+                      longitudeDelta: 0.005,
+                    }, 1000);
+                  }
+                }}
+              >
+                <Ionicons name="locate" size={20} color="#434fa8" />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {driverLocation.speed && driverLocation.speed > 0 ? (
@@ -242,9 +363,14 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
 
       {eta ? (
         <View style={styles.etaContainer}>
-          <Text style={styles.etaLabel}>{"Estimated Arrival"}</Text>
+          <Text style={styles.etaLabel}>
+            {isLocationStale() ? "Last Known ETA" : "Estimated Arrival"}
+          </Text>
           <Text style={styles.etaText}>
-            {String(formatETA(eta.estimatedMinutes) || 'Calculating...')}
+            {isLocationStale() 
+              ? `${formatLastUpdate()} ETA was ${formatETA(eta.estimatedMinutes) || 'unknown'}. Driver location has not been updated.`
+              : String(formatETA(eta.estimatedMinutes) || 'Calculating...')
+            }
           </Text>
         </View>
       ) : null}
@@ -529,5 +655,59 @@ const styles = StyleSheet.create({
     elevation: 3,
     borderWidth: 1,
     borderColor: '#e1e5e9',
+  },
+  mapControls: {
+    position: 'absolute',
+    bottom: 16,
+    right: 16,
+    flexDirection: 'column',
+    gap: 8,
+  },
+  controlButton: {
+    backgroundColor: '#fff',
+    borderRadius: 25,
+    width: 50,
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  controlButtonDisabled: {
+    backgroundColor: '#f5f5f5',
+    opacity: 0.7,
+  },
+
+  updateInfoContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  connectionIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  connectionDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  connectionDotActive: {
+    backgroundColor: '#28a745',
+  },
+  connectionDotInactive: {
+    backgroundColor: '#dc3545',
+  },
+  connectionText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  staleText: {
+    color: '#FF9500', // Yellow/orange color for stale location
   },
 }); 

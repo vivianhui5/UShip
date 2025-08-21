@@ -6,6 +6,12 @@ const cors = require("cors");
 // Initialize CORS middleware
 const corsHandler = cors({origin: true});
 
+// Helper function to get Google Maps API key
+const getGoogleMapsApiKey = () => {
+  return process.env.GOOGLE_MAPS_API_KEY ||
+    (functions.config().google && functions.config().google.maps_api_key);
+};
+
 // Helper function to verify Firebase auth token
 const verifyAuthToken = async (req) => {
   const authHeader = req.headers.authorization;
@@ -37,7 +43,8 @@ exports.getDistanceMatrixV2 = functions.https.onRequest(async (req, res) => {
         });
       }
 
-      if (!process.env.GOOGLE_MAPS_API_KEY) {
+      const apiKey = getGoogleMapsApiKey();
+      if (!apiKey) {
         return res.status(500).json({
           error: "Google Maps API key not configured",
         });
@@ -52,7 +59,7 @@ exports.getDistanceMatrixV2 = functions.https.onRequest(async (req, res) => {
         destinations.map((d) => `${d.lat},${d.lon}`).join("|") :
         `${destinations.lat},${destinations.lon}`;
 
-      const url = `https://maps.googleapis.com/maps/api/distancematrix/json?units=${units}&origins=${originsStr}&destinations=${destinationsStr}&key=${process.env.GOOGLE_MAPS_API_KEY}`;
+      const url = `https://maps.googleapis.com/maps/api/distancematrix/json?units=${units}&origins=${originsStr}&destinations=${destinationsStr}&key=${apiKey}`;
 
       logger.info("Calling Google Distance Matrix API...");
 
@@ -130,13 +137,14 @@ exports.addressAutocompleteV2 = functions.https.onRequest(async (req, res) => {
         return res.json({predictions: []});
       }
 
-      if (!process.env.GOOGLE_MAPS_API_KEY) {
+      const apiKey = getGoogleMapsApiKey();
+      if (!apiKey) {
         return res.status(500).json({
           error: "Google Maps API key not configured",
         });
       }
 
-      const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:${country}&key=${process.env.GOOGLE_MAPS_API_KEY}`;
+      const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(query)}&components=country:${country}&key=${apiKey}`;
 
       logger.info("Calling Google Places Autocomplete API...");
 
@@ -201,13 +209,14 @@ exports.getPlaceDetailsV2 = functions.https.onRequest(async (req, res) => {
         });
       }
 
-      if (!process.env.GOOGLE_MAPS_API_KEY) {
+      const apiKey = getGoogleMapsApiKey();
+      if (!apiKey) {
         return res.status(500).json({
           error: "Google Maps API key not configured",
         });
       }
 
-      const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&fields=${fields}&key=${process.env.GOOGLE_MAPS_API_KEY}`;
+      const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&fields=${fields}&key=${apiKey}`;
 
       logger.info("Calling Google Places Details API...");
 
@@ -303,7 +312,8 @@ exports.searchAddressesWithCoordsV2 = functions.https.onRequest(async (req, res)
         });
       }
 
-      if (!process.env.GOOGLE_MAPS_API_KEY) {
+      const apiKey = getGoogleMapsApiKey();
+      if (!apiKey) {
         logger.error("GOOGLE_MAPS_API_KEY environment variable not found");
         return res.status(500).json({
           error: "Google Maps API key not configured",
@@ -316,7 +326,7 @@ exports.searchAddressesWithCoordsV2 = functions.https.onRequest(async (req, res)
           `maxResults: ${maxResults}`,
       );
       logger.info(
-          `Using API key: ${process.env.GOOGLE_MAPS_API_KEY ?
+          `Using API key: ${apiKey ?
             "API key loaded" : "API key missing"}`,
       );
 
@@ -325,12 +335,12 @@ exports.searchAddressesWithCoordsV2 = functions.https.onRequest(async (req, res)
         `https://maps.googleapis.com/maps/api/place/autocomplete/json?` +
         `input=${encodeURIComponent(query)}&` +
         `components=country:${country}&` +
-        `key=${process.env.GOOGLE_MAPS_API_KEY}`;
+        `key=${apiKey}`;
 
       logger.info(
           `Making Google Places autocomplete request: ${
             autocompleteUrl.replace(
-                process.env.GOOGLE_MAPS_API_KEY,
+                apiKey,
                 "API_KEY_HIDDEN",
             )
           }`,
@@ -369,7 +379,7 @@ exports.searchAddressesWithCoordsV2 = functions.https.onRequest(async (req, res)
                     `https://maps.googleapis.com/maps/api/place/details/json?` +
                     `place_id=${prediction.place_id}&` +
                     `fields=geometry,formatted_address&` +
-                    `key=${process.env.GOOGLE_MAPS_API_KEY}`;
+                    `key=${apiKey}`;
                   const detailResponse = await fetch(detailUrl);
                   const detailData = await detailResponse.json();
 

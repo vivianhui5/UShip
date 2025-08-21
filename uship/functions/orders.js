@@ -35,6 +35,11 @@ const verifyAuthToken = async (req) => {
 
 const db = admin.firestore();
 
+// Generate a 10-digit verification code
+const generateVerificationCode = () => {
+  return Math.floor(1000000000 + Math.random() * 9000000000).toString();
+};
+
 exports.createOrder = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
@@ -48,17 +53,21 @@ exports.createOrder = functions.https.onRequest(async (req, res) => {
         });
       }
 
+      // Generate verification code
+      const verificationCode = generateVerificationCode();
+
       const order = {
         ...orderData,
         userId: user.uid,
         status: "pending",
+        verificationCode: verificationCode,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       };
 
       const orderRef = await db.collection("orders").add(order);
 
-      res.json({orderId: orderRef.id, order});
+      res.json({orderId: orderRef.id, verificationCode: verificationCode, order});
     } catch (error) {
       logger.error("Error creating order:", error);
       res.status(500).json({error: error.message});

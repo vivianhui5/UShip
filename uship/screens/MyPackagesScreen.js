@@ -8,6 +8,7 @@ import { getUserOrders as getOrdersByCustomer, cancelOrder } from '../services/o
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatTime } from '../utils/dateUtils';
 import { getCoordinatesWithCache } from '../utils/distanceUtilsNew';
+import { formatVerificationCode } from '../utils/codeUtils';
 
 export default function MyPackagesScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
@@ -142,7 +143,7 @@ export default function MyPackagesScreen({ navigation }) {
         order.acceptedBy?.driverId || order.driverId,
         {
           id: customerProfile.id,
-          name: customerProfile.username,
+          name: customerProfile.fullName || customerProfile.username,
           username: customerProfile.username,
           email: customerProfile.email
         },
@@ -220,7 +221,7 @@ export default function MyPackagesScreen({ navigation }) {
               driverId,
               {
                 id: customerProfile.id,
-                name: customerProfile.username,
+                name: customerProfile.fullName || customerProfile.username,
                 username: customerProfile.username,
                 email: customerProfile.email
               },
@@ -237,7 +238,7 @@ export default function MyPackagesScreen({ navigation }) {
             await sendCompleteMessage({
               conversationId,
               senderId: customerProfile.id,
-              senderName: customerProfile.username,
+              senderName: customerProfile.fullName || customerProfile.username,
               message: `Order from start to end has been cancelled by the customer.`,
             }, conversationId);
 
@@ -345,8 +346,10 @@ export default function MyPackagesScreen({ navigation }) {
             <Text style={styles.detailValue}>${item.bidPrice}</Text>
           </View>
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Order ID:</Text>
-            <Text style={styles.detailValue}>{item.id ? item.id.slice(-6) : ''}</Text>
+            <Text style={styles.detailLabel}>Verification Code:</Text>
+            <Text style={[styles.detailValue, styles.verificationCodeText]}>
+              {formatVerificationCode(item.verificationCode)}
+            </Text>
           </View>
         </View>
 
@@ -393,11 +396,7 @@ export default function MyPackagesScreen({ navigation }) {
                   <Text style={styles.expandedLabel}>Weight</Text>
                   <Text style={styles.expandedValue}>{item.packageWeight || item.weight || 0} lbs</Text>
                 </View>
-                <View style={styles.expandedItem}>
-                  <Ionicons name="barcode" size={20} color="#434fa8" />
-                  <Text style={styles.expandedLabel}>Order ID</Text>
-                  <Text style={styles.expandedValue}>{item.id ? item.id.slice(-6) : ''}</Text>
-                </View>
+
               </View>
             </View>
 
@@ -695,6 +694,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
     color: '#333',
+  },
+  verificationCodeText: {
+    fontFamily: 'monospace', // Use monospace font for better code readability
+    color: '#434fa8', // Brand color for emphasis
+    fontWeight: '700',
   },
   messageButton: {
     flexDirection: 'row',

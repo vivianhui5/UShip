@@ -199,21 +199,33 @@ export const getOrdersBetweenUsers = async (userId1, userId2) => {
   }
 };
 
+// Generate a 10-digit verification code
+const generateVerificationCode = () => {
+  return Math.floor(1000000000 + Math.random() * 9000000000).toString();
+};
+
 /**
  * Create a new order
  * @param {Object} orderData - Order data
- * @returns {Promise<string>} Order ID
+ * @returns {Promise<Object>} Object with orderId and verificationCode
  */
 export const createOrder = async (orderData) => {
   try {
+    // Generate verification code
+    const verificationCode = generateVerificationCode();
+    
     const ordersRef = collection(db, 'orders');
     const docRef = await addDoc(ordersRef, {
       ...orderData,
+      verificationCode: verificationCode,
       createdAt: new Date(),
       updatedAt: new Date()
     });
     
-    return docRef.id;
+    return {
+      orderId: docRef.id,
+      verificationCode: verificationCode
+    };
   } catch (error) {
     console.error('Error creating order:', error);
     throw error;

@@ -69,7 +69,10 @@ export const createOrder = async (orderData) => {
     try {
       console.log('📋 Creating order via Firebase Functions...');
       const result = await FunctionsService.createOrder(orderData);
-      return result.orderId;
+      return {
+        orderId: result.orderId,
+        verificationCode: result.verificationCode
+      };
     } catch (error) {
       console.warn('Functions call failed, falling back to legacy order service:', error);
       useFunctions = false;

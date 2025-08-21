@@ -19,6 +19,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 // Import messaging service to get unread count
 import { subscribeToConversations } from './services/messagingService';
 
+
+
 const Tab = createBottomTabNavigator();
 
 // Main App Component that uses Auth Context
@@ -26,6 +28,9 @@ function MainApp() {
   const { currentUser, customerProfile, profileLoading } = useAuth();
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   const [showProfileCreation, setShowProfileCreation] = useState(false);
+  const navigationRef = React.useRef();
+  
+
   
   // Set up global real-time listener for unread counts (works on all screens)
   useEffect(() => {
@@ -132,7 +137,7 @@ function MainApp() {
         publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
         urlScheme="boxrides"
       >
-        <NavigationContainer>
+        <NavigationContainer ref={navigationRef}>
           <Tab.Navigator
             screenOptions={({ route }) => ({
               tabBarIcon: ({ focused, color, size }) => {

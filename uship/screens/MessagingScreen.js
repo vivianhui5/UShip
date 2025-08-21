@@ -256,7 +256,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         messageData = {
           conversationId: selectedConversationId,
           senderId: customerProfile.id,
-          senderName: customerProfile.username,
+          senderName: customerProfile.fullName || customerProfile.username,
           message: newMessage.trim(),
           messageType: 'text',
         };
@@ -264,7 +264,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         messageData = {
           orderId: selectedOrderId,
           senderId: customerProfile.id,
-          senderName: customerProfile.username,
+          senderName: customerProfile.fullName || customerProfile.username,
           message: newMessage.trim(),
           messageType: 'text',
         };
@@ -346,17 +346,11 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       return null; // Don't render if no customer profile
     }
     
-    const otherParticipant = conversation.participant1Id === customerProfile.id 
-      ? {
-          id: conversation.participant2Id,
-          name: conversation.participant2Name,
-          email: conversation.participant2Email
-        }
-      : {
-          id: conversation.participant1Id,
-          name: conversation.participant1Name,
-          email: conversation.participant1Email
-        };
+    const otherParticipant = {
+      id: conversation.driverId,
+      name: conversation.driverName,
+      email: conversation.driverEmail
+    };
 
     const hasUnread = conversation.unreadCount > 0;
     
@@ -464,18 +458,12 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       const conversation = conversations.find(c => c.id === selectedConversationId);
       if (conversation) {
         console.log('🔍 Customer profile ID:', customerProfile.id);
-        console.log('🔍 Participant 1 ID:', conversation.participant1Id);
-        console.log('🔍 Participant 2 ID:', conversation.participant2Id);
+        console.log('🔍 Driver ID:', conversation.driverId);
         
-        const otherParticipant = conversation.participant1Id === customerProfile.id 
-          ? {
-              name: conversation.participant2Name,
-              email: conversation.participant2Email
-            }
-          : {
-              name: conversation.participant1Name,
-              email: conversation.participant1Email
-            };
+        const otherParticipant = {
+          name: conversation.driverName,
+          email: conversation.driverEmail
+        };
         
         console.log('🔍 Other participant:', otherParticipant);
         const conversationName = `${otherParticipant.name || 'Driver'}`;
@@ -519,18 +507,12 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       
       if (conversation) {
         console.log('🔍 Customer profile ID:', customerProfile.id);
-        console.log('🔍 Participant 1 ID:', conversation.participant1Id);
-        console.log('🔍 Participant 2 ID:', conversation.participant2Id);
+        console.log('🔍 Driver ID:', conversation.driverId);
         
-        const otherParticipant = conversation.participant1Id === customerProfile.id 
-          ? {
-              name: conversation.participant2Name,
-              email: conversation.participant2Email
-            }
-          : {
-              name: conversation.participant1Name,
-              email: conversation.participant1Email
-            };
+        const otherParticipant = {
+          name: conversation.driverName,
+          email: conversation.driverEmail
+        };
         
         console.log('🔍 Other participant:', otherParticipant);
         const conversationName = `${otherParticipant.name || 'Driver'}`;

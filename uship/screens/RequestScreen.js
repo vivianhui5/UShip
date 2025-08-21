@@ -6,6 +6,7 @@ import PaymentMethodsModal from '../components/PaymentMethodsModal';
 import { createOrder } from '../services/orderServiceNew';
 import { getCustomerPaymentMethods } from '../services/paymentServiceNew';
 import { useAuth } from '../context/AuthContext';
+import { formatVerificationCode } from '../utils/codeUtils';
 
 import { getCoordinatesWithCache } from '../utils/distanceUtilsNew';
 
@@ -199,9 +200,22 @@ export default function RequestScreen({ navigation }) {
         // Continue without coordinates - they're not essential for order creation
       }
 
+      console.log('🔍 Customer profile for order:', {
+        id: customerProfile.id,
+        fullName: customerProfile.fullName,
+        username: customerProfile.username,
+        email: customerProfile.email
+      });
+
+      // Generate verification code (will also be generated server-side as backup)
+      const generateVerificationCode = () => {
+        return Math.floor(1000000000 + Math.random() * 9000000000).toString();
+      };
+
       const orderData = {
         customerId: customerProfile.id,
-        customerName: customerProfile.username,
+        customerName: customerProfile.fullName || customerProfile.username,
+        userName: customerProfile.fullName || customerProfile.username, // Also add userName for compatibility
         customerEmail: customerProfile.email,
         pickupAddress: formData.pickupAddress,
         destinationAddress: formData.destinationAddress,
@@ -223,10 +237,12 @@ export default function RequestScreen({ navigation }) {
         createdAt: new Date(),
       };
 
-      console.log('Order data:', orderData);
+      console.log('🔍 Customer name being saved:', orderData.customerName);
+      console.log('📋 Full order data:', orderData);
       
       const orderResult = await createOrder(orderData);
-      console.log('Order created successfully:', orderResult);
+      console.log('📦 Order created successfully:', orderResult);
+      console.log('🔢 Verification code generated:', orderResult.verificationCode);
 
       // Clear the form immediately after successful order creation
       setFormData({
@@ -245,6 +261,7 @@ export default function RequestScreen({ navigation }) {
       // Show package ID modal with verification code
       setCreatedOrderId(orderResult.orderId);
       setCreatedVerificationCode(orderResult.verificationCode);
+      console.log('🎯 Setting verification code for modal:', orderResult.verificationCode);
       setShowPackageIdModal(true);
     } catch (error) {
       console.error('Error creating order:', error);
@@ -719,7 +736,12 @@ export default function RequestScreen({ navigation }) {
               {/* Verification Code Section */}
               <View style={styles.packageIdSection}>
                 <Text style={styles.packageIdLabel}>Verification Code:</Text>
-                <Text style={styles.packageIdText}>{createdVerificationCode || 'Loading...'}</Text>
+                <Text style={styles.packageIdText}>
+                  {createdVerificationCode ? 
+                    formatVerificationCode(createdVerificationCode) : 
+                    'Loading...'
+                  }
+                </Text>
                 <Text style={styles.packageIdNote}>
                   Drivers will need this verification code written on your package to pickup your package. You can also find this code in the My Packages screen.
                 </Text>
