@@ -307,7 +307,7 @@ exports.getDriverReviews = functions.https.onRequest(async (req, res) => {
 
             if (customerDoc.exists) {
               const customerData = customerDoc.data();
-              review.customer.name = customerData.username || "Anonymous";
+              review.customer.name = customerData.fullName || "Anonymous";
             }
           } catch (error) {
             logger.warn(

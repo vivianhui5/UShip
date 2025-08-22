@@ -256,7 +256,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         messageData = {
           conversationId: selectedConversationId,
           senderId: customerProfile.id,
-          senderName: customerProfile.fullName || customerProfile.username,
+          senderName: customerProfile.fullName,
           message: newMessage.trim(),
           messageType: 'text',
         };
@@ -264,7 +264,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         messageData = {
           orderId: selectedOrderId,
           senderId: customerProfile.id,
-          senderName: customerProfile.fullName || customerProfile.username,
+          senderName: customerProfile.fullName,
           message: newMessage.trim(),
           messageType: 'text',
         };
@@ -391,9 +391,7 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
             {conversation.lastMessage || 'No messages yet'}
           </Text>
           
-          {conversation.orderId && (
-            <Text style={styles.orderInfo}>Order #{conversation.orderId.slice(-6)}</Text>
-          )}
+
         </View>
       </TouchableOpacity>
     );

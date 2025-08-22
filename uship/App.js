@@ -191,11 +191,11 @@ function MainApp() {
             })}
           >
             <Tab.Screen name="Request" component={RequestScreen} />
+            <Tab.Screen name="My Packages" component={MyPackagesScreen} />
             <Tab.Screen 
               name="Messages" 
               children={({ navigation, route }) => <MessagingScreen onUnreadCountChange={setTotalUnreadCount} navigation={navigation} route={route} />}
             />
-            <Tab.Screen name="My Packages" component={MyPackagesScreen} />
             <Tab.Screen 
               name="Profile" 
               component={ProfileScreen}

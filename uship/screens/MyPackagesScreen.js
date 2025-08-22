@@ -143,14 +143,12 @@ export default function MyPackagesScreen({ navigation }) {
         order.acceptedBy?.driverId || order.driverId,
         {
           id: customerProfile.id,
-          name: customerProfile.fullName || customerProfile.username,
-          username: customerProfile.username,
+          fullName: customerProfile.fullName,
           email: customerProfile.email
         },
         {
           id: order.acceptedBy?.driverId || order.driverId,
-          name: order.acceptedBy?.driverName || order.driverName,
-          username: order.acceptedBy?.driverName || order.driverName,
+          fullName: order.acceptedBy?.driverName || order.driverName,
           email: order.acceptedBy?.driverEmail || order.driverEmail
         },
         order.id
@@ -221,14 +219,12 @@ export default function MyPackagesScreen({ navigation }) {
               driverId,
               {
                 id: customerProfile.id,
-                name: customerProfile.fullName || customerProfile.username,
-                username: customerProfile.username,
+                fullName: customerProfile.fullName,
                 email: customerProfile.email
               },
               {
                 id: driverId,
-                name: driverName,
-                username: driverName,
+                fullName: driverName,
                 email: orderToCancel.acceptedBy?.driverEmail || orderToCancel.driverEmail
               },
               orderToCancel.id
@@ -238,7 +234,7 @@ export default function MyPackagesScreen({ navigation }) {
             await sendCompleteMessage({
               conversationId,
               senderId: customerProfile.id,
-              senderName: customerProfile.fullName || customerProfile.username,
+              senderName: customerProfile.fullName,
               message: `Order from start to end has been cancelled by the customer.`,
             }, conversationId);
 
@@ -521,34 +517,39 @@ export default function MyPackagesScreen({ navigation }) {
         </View>
       </View>
 
-      {isEmpty ? (
-        <View style={styles.emptyContainer}>
-          <Ionicons 
-            name={activeTab === 'delivered' ? "checkmark-done-circle-outline" : "cube-outline"} 
-            size={64} 
-            color="#ccc" 
-          />
-          <Text style={styles.emptyText}>
-            {activeTab === 'delivered' ? 'No delivered packages' : 'No active packages'}
-          </Text>
-          <Text style={styles.emptySubtext}>
-            {activeTab === 'delivered' 
-              ? 'Your delivered packages will appear here'
-              : 'Your active delivery requests will appear here'}
-          </Text>
-        </View>
-      ) : (
-        <FlatList
-          data={currentPackages}
-          renderItem={renderPackageItem}
-          keyExtractor={item => item.id}
-          contentContainerStyle={styles.listContainer}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      <ScrollView
+        contentContainerStyle={styles.scrollContainer}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {isEmpty ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons 
+              name={activeTab === 'delivered' ? "checkmark-done-circle-outline" : "cube-outline"} 
+              size={64} 
+              color="#ccc" 
+            />
+            <Text style={styles.emptyText}>
+              {activeTab === 'delivered' ? 'No delivered packages' : 'No active packages'}
+            </Text>
+            <Text style={styles.emptySubtext}>
+              {activeTab === 'delivered' 
+                ? 'Your delivered packages will appear here'
+                : 'Your active delivery requests will appear here'}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.listContainer}>
+            {currentPackages.map(item => (
+              <View key={item.id}>
+                {renderPackageItem({ item })}
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
 
       {/* Cancel Order Modal */}
       {showCancelModal && orderToCancel && (
@@ -624,6 +625,9 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     padding: 16,
+  },
+  scrollContainer: {
+    flexGrow: 1,
   },
   packageCard: {
     backgroundColor: '#fff',

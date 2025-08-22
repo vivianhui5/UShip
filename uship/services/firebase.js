@@ -219,7 +219,7 @@ export const createCustomerProfile = async (customerData) => {
 
     // Create customer profile in Firestore (without password - handled by Firebase Auth)
     const newCustomer = {
-      username: customerData.username,
+              fullName: customerData.fullName,
       email: customerData.email,
       phoneNumber: customerData.phoneNumber,
       firebaseUid: firebaseUser.uid, // Link to Firebase Auth

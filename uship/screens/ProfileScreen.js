@@ -39,9 +39,8 @@ export default function ProfileScreen() {
 
   // Editable profile fields
   const [editedProfile, setEditedProfile] = useState({
-    username: '',
+    fullName: '',
     email: '',
-    phoneNumber: '',
   });
 
   useEffect(() => {
@@ -53,9 +52,8 @@ export default function ProfileScreen() {
     
     if (customerProfile) {
       setEditedProfile({
-        username: customerProfile.username || '',
+        fullName: customerProfile.fullName || '',
         email: customerProfile.email || '',
-        phoneNumber: customerProfile.phoneNumber || '',
       });
       
       // Only load payment methods if we have a Stripe customer ID
@@ -271,10 +269,10 @@ export default function ProfileScreen() {
         console.log('Creating Stripe customer for existing profile...');
         const stripeCustomer = await createStripeCustomer({
           email: customerProfile.email,
-          username: customerProfile.username, // Changed from 'name' to 'username' to match Cloud Function
+          fullName: customerProfile.fullName, // Use fullName instead of username
           metadata: {
             firebaseUid: customerProfile.firebaseUid,
-            username: customerProfile.username
+            fullName: customerProfile.fullName
           }
         });
         
@@ -388,13 +386,13 @@ export default function ProfileScreen() {
           <View style={styles.profileAvatarContainer}>
             <View style={styles.profileAvatar}>
               <Text style={styles.profileInitials}>
-                {customerProfile?.username ? customerProfile.username.charAt(0).toUpperCase() : 'U'}
+                {customerProfile?.fullName ? customerProfile.fullName.charAt(0).toUpperCase() : 'U'}
               </Text>
             </View>
           </View>
           
           <Text style={styles.profileName}>
-            {customerProfile?.username || 'Username'}
+            {customerProfile?.fullName || 'Full Name'}
           </Text>
           
           <View style={styles.profileDetails}>
@@ -405,24 +403,19 @@ export default function ProfileScreen() {
               </Text>
             </View>
             
-            <View style={styles.detailItem}>
-              <Ionicons name="call-outline" size={16} color="#666" />
-              <Text style={styles.detailText}>
-                {customerProfile?.phoneNumber || 'Phone number'}
-              </Text>
-            </View>
+
           </View>
 
           {/* Edit Profile Form - only show when editMode is true */}
           {editMode && (
             <View style={styles.editFormContainer}>
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Username</Text>
+                <Text style={styles.inputLabel}>Full Name</Text>
               <TextInput
                   style={styles.input}
-                value={editedProfile.username}
-                onChangeText={(text) => setEditedProfile({ ...editedProfile, username: text })}
-                  placeholder="Enter username"
+                value={editedProfile.fullName}
+                onChangeText={(text) => setEditedProfile({ ...editedProfile, fullName: text })}
+                  placeholder="Enter full name"
                   placeholderTextColor="#999"
               />
             </View>
@@ -440,17 +433,7 @@ export default function ProfileScreen() {
               />
             </View>
 
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Phone Number</Text>
-              <TextInput
-                  style={styles.input}
-                value={editedProfile.phoneNumber}
-                onChangeText={(text) => setEditedProfile({ ...editedProfile, phoneNumber: text })}
-                  placeholder="Enter phone number"
-                  placeholderTextColor="#999"
-                  keyboardType="phone-pad"
-              />
-            </View>
+
 
               <TouchableOpacity
                 style={styles.saveButton}

@@ -8,6 +8,8 @@ import {
 import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import { getCustomerProfile } from '../services/firebase';
+import { emailVerificationService } from '../services/emailVerificationService';
+import { createStripeCustomer } from '../services/functionsService';
 
 const AuthContext = createContext({});
 
@@ -16,6 +18,8 @@ export const AuthProvider = ({ children }) => {
   const [customerProfile, setCustomerProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [emailVerificationPending, setEmailVerificationPending] = useState(false);
+  const [pendingSignupData, setPendingSignupData] = useState(null);
 
   const login = async (email, password) => {
     try {
@@ -46,6 +50,135 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const initiateSignup = async (email, password, userData) => {
+    try {
+      console.log('📧 Initiating signup with email verification for:', email);
+      
+      // Store the signup data for later use
+      setPendingSignupData({ email, password, userData });
+      
+      // Send verification code
+      await emailVerificationService.sendVerificationCode(email);
+      
+      // Set verification pending state
+      setEmailVerificationPending(true);
+      
+      console.log('✅ Verification code sent, waiting for user verification');
+      return { success: true, requiresVerification: true };
+    } catch (error) {
+      console.error('❌ Error initiating signup:', error);
+      throw error;
+    }
+  };
+
+  const completeSignup = async (email, code) => {
+    try {
+      console.log('🔐 Completing signup after email verification for:', email);
+      
+      // Code is already verified in EmailVerificationScreen, no need to verify again
+      // Just proceed with creating the user account
+      
+      // Now create the actual user account
+      const { password, userData } = pendingSignupData;
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+      
+      setCurrentUser(user);
+      
+      // Create the customer profile
+      if (userData) {
+        try {
+          console.log('📝 Creating customer profile during signup...');
+          const customerData = {
+            id: user.uid,
+            fullName: userData.fullName,
+            email: user.email,
+            firebaseUid: user.uid,
+            emailVerified: true,
+            createdAt: new Date(),
+            updatedAt: new Date()
+          };
+          
+          const customerRef = doc(db, 'customers', user.uid);
+          await setDoc(customerRef, customerData);
+          console.log('✅ Customer profile created during signup');
+          
+          // Create Stripe customer via Firebase Function
+          try {
+            console.log('💳 Creating Stripe customer via Firebase Function...');
+            
+            const stripeResult = await createStripeCustomer({
+              email: user.email,
+              fullName: userData.fullName,
+              metadata: {
+                firebaseUid: user.uid,
+                fullName: userData.fullName
+              }
+            });
+            
+            console.log('🔍 Stripe customer response structure:', JSON.stringify(stripeResult, null, 2));
+            
+            // Update customer profile with Stripe customer ID
+            const updatedCustomerData = {
+              ...customerData,
+              stripeCustomerId: stripeResult.customer.id,
+              updatedAt: new Date()
+            };
+            
+            await setDoc(customerRef, updatedCustomerData);
+            console.log('✅ Stripe customer created and profile updated with ID:', stripeResult.customer.id);
+            
+            setCustomerProfile(updatedCustomerData);
+          } catch (stripeError) {
+            console.error('⚠️ Stripe customer creation failed during signup:', stripeError);
+            // Don't fail the signup if Stripe creation fails
+            // The user can still use the app and Stripe will be created later when needed
+            setCustomerProfile(customerData);
+          }
+        } catch (profileError) {
+          console.error('⚠️ Profile creation failed during signup:', profileError);
+        }
+      }
+      
+      // Also create a driver profile for dual-role user
+      if (userData) {
+        try {
+          console.log('🚗 Creating driver profile for dual-role user...');
+          const driverData = {
+            id: user.uid,
+            fullName: userData.fullName,
+            email: user.email,
+            role: '',
+            isAvailable: false,
+            currentOrderId: null,
+            stripeAccountStatus: 'pending',
+            stripeConnectAccountId: '',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+          
+          const driverRef = doc(db, 'drivers', user.uid);
+          await setDoc(driverRef, driverData);
+          console.log('✅ Driver profile created during signup');
+        } catch (driverError) {
+          console.error('⚠️ Driver profile creation failed during signup:', driverError);
+          // Don't fail the signup if driver profile creation fails
+          // The user can still use the customer app
+        }
+      }
+      
+      // Clear verification state
+      setEmailVerificationPending(false);
+      setPendingSignupData(null);
+      
+      console.log('✅ Signup completed successfully');
+      return user;
+    } catch (error) {
+      console.error('❌ Error completing signup:', error);
+      throw error;
+    }
+  };
+
   const signup = async (email, password, userData = null) => {
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
@@ -59,9 +192,7 @@ export const AuthProvider = ({ children }) => {
           const customerData = {
             id: user.uid, // Add the id field that the app expects
             fullName: userData.fullName,
-            username: userData.username,
             email: user.email,
-            phoneNumber: userData.phoneNumber,
             firebaseUid: user.uid,
             createdAt: new Date(),
             updatedAt: new Date()
@@ -72,8 +203,38 @@ export const AuthProvider = ({ children }) => {
           await setDoc(customerRef, customerData);
           console.log('✅ Customer profile created during signup');
           
-          // Set the customer profile in state
-          setCustomerProfile(customerData);
+          // Create Stripe customer via Firebase Function
+          try {
+            console.log('💳 Creating Stripe customer via Firebase Function...');
+            
+            const stripeResult = await createStripeCustomer({
+              email: user.email,
+              fullName: userData.fullName,
+              metadata: {
+                firebaseUid: user.uid,
+                fullName: userData.fullName
+              }
+            });
+            
+            console.log('🔍 Stripe customer response structure:', JSON.stringify(stripeResult, null, 2));
+            
+            // Update customer profile with Stripe customer ID
+            const updatedCustomerData = {
+              ...customerData,
+              stripeCustomerId: stripeResult.customer.id,
+              updatedAt: new Date()
+            };
+            
+            await setDoc(customerRef, updatedCustomerData);
+            console.log('✅ Stripe customer created and profile updated with ID:', stripeResult.customer.id);
+            
+            setCustomerProfile(updatedCustomerData);
+          } catch (stripeError) {
+            console.error('⚠️ Stripe customer creation failed during signup:', stripeError);
+            // Don't fail the signup if Stripe creation fails
+            // The user can still use the app and Stripe will be created later when needed
+            setCustomerProfile(customerData);
+          }
         } catch (profileError) {
           console.error('⚠️ Profile creation failed during signup:', profileError);
           // Don't fail the signup if profile creation fails
@@ -93,6 +254,8 @@ export const AuthProvider = ({ children }) => {
       await signOut(auth);
       setCurrentUser(null);
       setCustomerProfile(null);
+      setEmailVerificationPending(false);
+      setPendingSignupData(null);
       console.log('✅ User logged out successfully');
     } catch (error) {
       console.error('❌ Logout error:', error);
@@ -161,8 +324,12 @@ export const AuthProvider = ({ children }) => {
     customerProfile,
     loading,
     profileLoading,
+    emailVerificationPending,
+    pendingSignupData,
     login,
     signup,
+    initiateSignup,
+    completeSignup,
     logout,
     refreshProfile
   };

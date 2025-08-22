@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,27 +10,49 @@ import {
   Platform,
   ScrollView,
   SafeAreaView,
-  Modal
+  Modal,
+  ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { doc, setDoc } from 'firebase/firestore';
-import { db, auth } from '../config/firebase';
-import { createStripeCustomer } from '../services/paymentServiceNew';
+
+
 
 const ProfileCreationScreen = ({ onBackToLogin }) => {
-  const { signup, refreshProfile, currentUser, customerProfile } = useAuth();
+  const { initiateSignup, completeSignup, refreshProfile, currentUser, customerProfile } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
   const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [verificationCode, setVerificationCode] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
   const [showEmailExistsModal, setShowEmailExistsModal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [emailVerificationPending, setEmailVerificationPending] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(30);
+  const [canResend, setCanResend] = useState(false);
+  
+  // Refs for verification code inputs
+  const codeInputRefs = useRef([]);
 
   const totalSteps = 4;
+
+  // Timer effect for verification code resend
+  useEffect(() => {
+    let timer;
+    if (timeLeft > 0) {
+      timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
+    } else if (timeLeft === 0) {
+      setCanResend(true);
+    }
+    return () => clearTimeout(timer);
+  }, [timeLeft]);
+
+  const formatTime = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
 
   const nextStep = () => {
     if (currentStep < totalSteps) {
@@ -57,28 +79,8 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
   };
 
   const validateStep2 = () => {
-    if (!email || !phoneNumber) {
-      Alert.alert('Error', 'Please fill in both email and phone number');
-      return false;
-    }
-    if (!email.includes('@')) {
-      Alert.alert('Error', 'Please enter a valid email address');
-      return false;
-    }
-    if (phoneNumber.length < 10) {
-      Alert.alert('Error', 'Please enter a valid phone number');
-      return false;
-    }
-    return true;
-  };
-
-  const validateStep3 = () => {
-    if (!username || !password) {
-      Alert.alert('Error', 'Please fill in both username and password');
-      return false;
-    }
-    if (username.length < 3) {
-      Alert.alert('Error', 'Username must be at least 3 characters long');
+    if (!password) {
+      Alert.alert('Error', 'Please enter your password');
       return false;
     }
     if (password.length < 6) {
@@ -88,210 +90,143 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
     return true;
   };
 
+  const validateStep3 = () => {
+    if (!email) {
+      Alert.alert('Error', 'Please enter your email address');
+      return false;
+    }
+    if (!email.includes('@')) {
+      Alert.alert('Error', 'Please enter a valid email address');
+      return false;
+    }
+    return true;
+  };
+
+  const validateStep4 = () => {
+    if (!emailVerificationPending) {
+      Alert.alert('Error', 'Please request and enter the verification code first');
+      return false;
+    }
+    const code = verificationCode.join('');
+    if (code.length !== 6) {
+      Alert.alert('Error', 'Please enter the complete 6-digit verification code');
+      return false;
+    }
+    return true;
+  };
+
   const handleNext = () => {
     if (currentStep === 1 && validateStep1()) {
       nextStep();
     } else if (currentStep === 2 && validateStep2()) {
+      // After password validation, proceed to email
       nextStep();
     } else if (currentStep === 3 && validateStep3()) {
-      nextStep();
+      // After email validation, request verification code
+      handleRequestVerificationCode();
+    } else if (currentStep === 4 && validateStep4()) {
+      // After verification code validation, create profile
+      handleCreateProfile();
     }
   };
 
-  const handleCreateProfile = async () => {
-    if (!fullName || !username || !email || !password || !phoneNumber) {
-      Alert.alert('Error', 'Please fill in all required fields');
+  const handleRequestVerificationCode = async () => {
+    if (!email) {
+      Alert.alert('Error', 'Please enter your email first');
       return;
     }
 
     setLoading(true);
     try {
-      let user = currentUser;
+      // Initiate signup which will send verification code and store pending data
+      const userData = { fullName };
+      const signupResult = await initiateSignup(email, password, userData);
       
-      // If no user exists, create one with Firebase Auth
-      if (!user) {
-        console.log('🔍 No current user, creating new user...');
-        const userData = { fullName, username, phoneNumber };
-        user = await signup(email, password, userData);
-        
-        // Profile was already created in AuthContext during signup
-        console.log('✅ User and profile created during signup');
-        console.log('🔍 User result:', { uid: user.uid, email: user.email });
+      if (signupResult.requiresVerification) {
+        setEmailVerificationPending(true);
+        setTimeLeft(30);
+        setCanResend(false);
+        nextStep(); // Move to step 4 (verification)
+        Alert.alert('Success', 'Verification code sent to your email');
       } else {
-        console.log('🔍 Using existing user:', { uid: user.uid, email: user.email });
+        // If no verification needed, account was created directly
+        Alert.alert('Success', 'Account created successfully!');
       }
-
-      // Ensure we have a valid user object
-      if (!user || !user.uid || !user.email) {
-        console.error('❌ Invalid user object:', { user, uid: user?.uid, email: user?.email });
-        throw new Error('Failed to create or retrieve user account');
-      }
-
-      console.log('🔍 User object:', { uid: user.uid, email: user.email });
-      
-      // The profile should already exist from AuthContext during signup
-      // If not, we'll proceed anyway and let the app handle it
-      if (customerProfile && customerProfile.id) {
-        console.log('✅ Customer profile available, proceeding to Stripe setup');
-      } else {
-        console.log('⚠️ Customer profile not immediately available, proceeding anyway');
-        console.log('🔍 Current customerProfile:', customerProfile);
-      }
-
-      // Check if we need to create Stripe customer or update existing profile
-      let stripeCustomer;
-      try {
-        // Try to create Stripe customer
-        console.log('🔄 Starting Stripe customer creation...');
-        console.log('📧 Email:', user.email);
-        console.log('👤 Username:', username);
-        console.log('🆔 User UID:', user.uid);
-        
-        // Check which payment service is being used
-        console.log('🔍 Checking payment service availability...');
-        
-        // Ensure user is properly authenticated before Stripe call
-        console.log('🔐 Checking authentication status...');
-        const currentUser = auth.currentUser;
-        if (!currentUser) {
-          throw new Error('User not authenticated for Stripe call');
-        }
-        console.log('✅ User authenticated for Stripe call:', currentUser.uid);
-        
-        // Wait a moment for auth state to fully propagate
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        
-        stripeCustomer = await createStripeCustomer({
-          email: user.email,
-          username: username, // Changed from 'name' to 'username' to match Cloud Function
-          metadata: {
-            firebaseUid: user.uid,
-            username: username
-          }
-        });
-        
-        console.log('✅ Stripe customer created successfully!');
-        console.log('🆔 Stripe Customer ID:', stripeCustomer.customer.id);
-        console.log('📊 Full Stripe response:', JSON.stringify(stripeCustomer, null, 2));
-        
-        // Update the existing profile with Stripe customer ID and fullName
-        const customerData = {
-          fullName: fullName,
-          stripeCustomerId: stripeCustomer.customer.id,
-          updatedAt: new Date()
-        };
-        
-        console.log('💾 Updating customer profile with stripeCustomerId and fullName:', stripeCustomer.customer.id);
-        const customerRef = doc(db, 'customers', user.uid);
-        await setDoc(customerRef, customerData, { merge: true });
-        console.log('✅ Customer profile updated with Stripe ID and fullName');
-        
-        // Also create a driver profile for the same user
-        try {
-          console.log('🚗 Creating driver profile for dual-role user...');
-          const driverData = {
-            id: user.uid,
-            fullName: fullName,
-            username: username,
-            email: user.email,
-            phoneNumber: phoneNumber,
-            role: '',
-            isAvailable: false,
-            currentOrderId: null,
-            stripeAccountStatus: 'pending',
-            stripeConnectAccountId: '',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          };
-          
-          const driverRef = doc(db, 'drivers', user.uid);
-          await setDoc(driverRef, driverData);
-          console.log('✅ Driver profile created successfully');
-        } catch (driverError) {
-          console.error('⚠️ Driver profile creation failed:', driverError);
-          // Don't fail the signup if driver profile creation fails
-          // The user can still use the customer app
-        }
-      } catch (stripeError) {
-        console.error('❌ Stripe customer creation failed!');
-        console.error('🚨 Error details:', stripeError);
-        console.error('🚨 Error message:', stripeError.message);
-        console.error('🚨 Error code:', stripeError.code);
-        console.error('🚨 Full error:', JSON.stringify(stripeError, null, 2));
-        
-        // Show error to user but continue with signup
-        Alert.alert(
-          'Stripe Setup Warning', 
-          'Your account was created successfully, but Stripe payment setup failed. You can still use the app and set up payments later.',
-          [{ text: 'OK' }]
-        );
-      }
-      
-      // Create driver profile even if Stripe failed
-      try {
-        console.log('🚗 Creating driver profile for dual-role user...');
-        const driverData = {
-          id: user.uid,
-          fullName: fullName,
-          username: username,
-          email: user.email,
-          phoneNumber: phoneNumber,
-          role: '',
-          isAvailable: false,
-          currentOrderId: null,
-          stripeAccountStatus: 'pending',
-          stripeConnectAccountId: '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        
-        const driverRef = doc(db, 'drivers', user.uid);
-        await setDoc(driverRef, driverData);
-        console.log('✅ Driver profile created successfully');
-      } catch (driverError) {
-        console.error('⚠️ Driver profile creation failed:', driverError);
-        // Don't fail the signup if driver profile creation fails
-        // The user can still use the customer app
-      }
-
-      // Refresh the profile in AuthContext
-      await refreshProfile();
-
-      // Show success message
-      Alert.alert(
-        'Success!', 
-        'Your profile has been created successfully. You can now use the app!',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              // The AuthContext will handle navigation automatically
-              // since the profile is now loaded
-            }
-          }
-        ]
-      );
     } catch (error) {
-      if (error.code === 'auth/email-already-in-use') {
-        setShowEmailExistsModal(true);
-      } else {
-        console.error('Profile creation error:', error);
-        let errorMessage = 'Failed to create profile. Please try again.';
-        
-        if (error.code === 'auth/weak-password') {
-          errorMessage = 'Password is too weak. Please choose a stronger password.';
-        } else if (error.code === 'auth/invalid-email') {
-          errorMessage = 'Please enter a valid email address.';
-        } else if (error.message) {
-          errorMessage = error.message;
-        }
-        
-        Alert.alert('Error', errorMessage);
-      }
+      Alert.alert('Error', error.message || 'Failed to send verification code');
     } finally {
       setLoading(false);
     }
   };
+
+  const handleCodeChange = (text, index) => {
+    const newCode = [...verificationCode];
+    newCode[index] = text;
+    setVerificationCode(newCode);
+
+    // Auto-focus next input
+    if (text && index < 5) {
+      codeInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleKeyPress = (e, index) => {
+    // Handle backspace - move to previous input when deleting
+    if (e.nativeEvent.key === 'Backspace' && !verificationCode[index] && index > 0) {
+      codeInputRefs.current[index - 1]?.focus();
+    }
+  };
+
+    const handleVerifyCode = async () => {
+    const code = verificationCode.join('');
+    if (code.length !== 6) {
+      Alert.alert('Error', 'Please enter the complete 6-digit code');
+      return false;
+    }
+
+    setLoading(true);
+    try {
+      // Complete the signup process using the stored pending data
+      const user = await completeSignup(email, code);
+      
+      if (user) {
+        setEmailVerificationPending(false);
+        // Account created successfully!
+        Alert.alert(
+          'Success!', 
+          'Your account has been created successfully!',
+          [{ text: 'OK' }]
+        );
+        return true;
+      } else {
+        Alert.alert('Error', 'Failed to create account. Please try again.');
+        return false;
+      }
+    } catch (error) {
+      Alert.alert('Error', error.message || 'Failed to create account');
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setLoading(true);
+    try {
+      // Resend verification code using the existing pending signup data
+      const userData = { fullName };
+      await initiateSignup(email, password, userData);
+      setTimeLeft(30);
+      setCanResend(false);
+      Alert.alert('Success', 'New verification code sent to your email');
+    } catch (error) {
+      Alert.alert('Error', error.message || 'Failed to send verification code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
 
   const renderStepIndicator = () => {
     return (
@@ -349,61 +284,7 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
         />
       </View>
 
-      <TouchableOpacity
-        style={styles.nextButton}
-        onPress={handleNext}
-      >
-        <Text style={styles.nextButtonText}>Continue</Text>
-        <Ionicons name="arrow-forward" size={20} color="#fff" />
-      </TouchableOpacity>
-    </View>
-  );
-
-  const renderStep2 = () => (
-    <View style={styles.stepContentContainer}>
-      <View style={styles.stepHeader}>
-        <Text style={styles.stepTitle}>Contact Information</Text>
-        <Text style={styles.stepSubtitle}>
-          Let's get your contact details
-        </Text>
-      </View>
-
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Email Address</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your email"
-          placeholderTextColor="#999"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoComplete="email"
-        />
-      </View>
-
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Phone Number</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your phone number"
-          placeholderTextColor="#999"
-          value={phoneNumber}
-          onChangeText={setPhoneNumber}
-          keyboardType="phone-pad"
-          autoComplete="tel"
-        />
-      </View>
-
-      <View style={styles.buttonRow}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={prevStep}
-        >
-          <Ionicons name="arrow-back" size={20} color="#434fa8" />
-          <Text style={styles.backButtonText}>Back</Text>
-        </TouchableOpacity>
-
+      <View style={styles.singleButtonRow}>
         <TouchableOpacity
           style={styles.nextButton}
           onPress={handleNext}
@@ -415,26 +296,13 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
     </View>
   );
 
-  const renderStep3 = () => (
+  const renderStep2 = () => (
     <View style={styles.stepContentContainer}>
       <View style={styles.stepHeader}>
         <Text style={styles.stepTitle}>Account Security</Text>
         <Text style={styles.stepSubtitle}>
-          Create your username and password
+          Create your password
         </Text>
-      </View>
-
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Username</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Choose a username"
-          placeholderTextColor="#999"
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-          autoComplete="username"
-        />
       </View>
 
       <View style={styles.inputGroup}>
@@ -457,7 +325,7 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
             <Ionicons 
               name={showPassword ? "eye-outline" : "eye-off-outline"} 
               size={20} 
-              color="#6b7280" 
+              color="#434fa8" 
             />
           </TouchableOpacity>
         </View>
@@ -486,32 +354,99 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
     </View>
   );
 
-  const renderStep4 = () => (
+  const renderStep3 = () => (
     <View style={styles.stepContentContainer}>
       <View style={styles.stepHeader}>
-        <Text style={styles.stepTitle}>Review & Complete</Text>
+        <Text style={styles.stepTitle}>Contact Information</Text>
         <Text style={styles.stepSubtitle}>
-          Review your information and complete setup
+          Let's get your contact details
         </Text>
       </View>
 
-      <View style={styles.reviewContainer}>
-        <View style={styles.reviewItem}>
-          <Text style={styles.reviewLabel}>Full Name:</Text>
-          <Text style={styles.reviewValue}>{fullName}</Text>
+      <View style={styles.inputGroup}>
+        <Text style={styles.label}>Email Address</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Enter your email"
+          placeholderTextColor="#999"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+        />
+      </View>
+
+      <View style={styles.buttonRow}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={prevStep}
+        >
+          <Ionicons name="arrow-back" size={20} color="#434fa8" />
+          <Text style={styles.backButtonText}>Back</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.nextButton, loading && styles.nextButtonDisabled]}
+          onPress={handleNext}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="white" size="small" />
+          ) : (
+            <>
+              <Text style={styles.nextButtonText}>Send Code</Text>
+              <Ionicons name="mail" size={20} color="#fff" />
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  const renderStep4 = () => (
+    <View style={styles.stepContentContainer}>
+      <View style={styles.stepHeader}>
+        <Text style={styles.stepTitle}>Email Verification</Text>
+        <Text style={styles.stepSubtitle}>
+          Enter the 6-digit code sent to {email}
+        </Text>
+      </View>
+
+      <View style={styles.inputGroup}>
+        <Text style={styles.label}>Verification Code</Text>
+        <View style={styles.codeInputs}>
+          {verificationCode.map((digit, index) => (
+            <TextInput
+              key={index}
+              ref={(ref) => (codeInputRefs.current[index] = ref)}
+              style={styles.codeInput}
+              value={digit}
+              onChangeText={(text) => handleCodeChange(text, index)}
+              onKeyPress={(e) => handleKeyPress(e, index)}
+              keyboardType="numeric"
+              maxLength={1}
+              textAlign="center"
+              autoFocus={index === 0}
+            />
+          ))}
         </View>
-        <View style={styles.reviewItem}>
-          <Text style={styles.reviewLabel}>Email:</Text>
-          <Text style={styles.reviewValue}>{email}</Text>
-        </View>
-        <View style={styles.reviewItem}>
-          <Text style={styles.reviewLabel}>Phone:</Text>
-          <Text style={styles.reviewValue}>{phoneNumber}</Text>
-        </View>
-        <View style={styles.reviewItem}>
-          <Text style={styles.reviewLabel}>Username:</Text>
-          <Text style={styles.reviewValue}>{username}</Text>
-        </View>
+      </View>
+
+      <View style={styles.resendContainer}>
+        {!canResend ? (
+          <Text style={styles.timerText}>
+            Resend code in {formatTime(timeLeft)}
+          </Text>
+        ) : (
+          <TouchableOpacity
+            style={styles.resendButton}
+            onPress={handleResendCode}
+            disabled={loading}
+          >
+            <Text style={styles.resendButtonText}>Resend Code</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <View style={styles.buttonRow}>
@@ -525,12 +460,14 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
 
         <TouchableOpacity
           style={[styles.submitButton, loading && styles.submitButtonDisabled]}
-          onPress={handleCreateProfile}
+          onPress={handleVerifyCode}
           disabled={loading}
         >
-          <Text style={styles.submitButtonText}>
-            {loading ? 'Creating Profile...' : 'Complete Setup'}
-          </Text>
+          {loading ? (
+            <ActivityIndicator color="white" size="small" />
+          ) : (
+            <Text style={styles.submitButtonText}>Create Account</Text>
+          )}
         </TouchableOpacity>
       </View>
     </View>
@@ -550,6 +487,8 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
         return renderStep1();
     }
   };
+
+
 
   return (
     <SafeAreaView style={styles.container}>
@@ -801,6 +740,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 24,
   },
+  singleButtonRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 24,
+  },
+  fullWidthButton: {
+    backgroundColor: '#434fa8',
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderRadius: 16,
+    alignItems: 'center',
+    flexDirection: 'row',
+    width: '100%',
+    height: 56,
+    justifyContent: 'center',
+    shadowColor: '#434fa8',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -822,11 +783,13 @@ const styles = StyleSheet.create({
   nextButton: {
     backgroundColor: '#434fa8',
     paddingVertical: 16,
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
     borderRadius: 16,
     alignItems: 'center',
     flexDirection: 'row',
-    minWidth: 140,
+    minWidth: 180,
+    maxWidth: 280,
+    height: 56,
     justifyContent: 'center',
     shadowColor: '#434fa8',
     shadowOffset: { width: 0, height: 4 },
@@ -839,14 +802,23 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     marginRight: 8,
+    textAlign: 'center',
+    flexShrink: 1,
+    numberOfLines: 1,
+  },
+  nextButtonDisabled: {
+    backgroundColor: '#ccc',
+    shadowOpacity: 0,
   },
   submitButton: {
     backgroundColor: '#434fa8',
     paddingVertical: 16,
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
     borderRadius: 16,
     alignItems: 'center',
-    minWidth: 140,
+    minWidth: 180,
+    maxWidth: 280,
+    height: 56,
     shadowColor: '#434fa8',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
@@ -861,6 +833,9 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
+    textAlign: 'center',
+    flexShrink: 1,
+    numberOfLines: 1,
   },
   reviewContainer: {
     backgroundColor: '#f8f9fa',
@@ -885,6 +860,47 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#1a1a1a',
     fontWeight: '500',
+  },
+  
+  // Verification Code Styles
+  codeInputs: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 16,
+    paddingHorizontal: 10,
+  },
+  codeInput: {
+    width: 50,
+    height: 60,
+    borderWidth: 2,
+    borderColor: '#e0e0e0',
+    borderRadius: 12,
+    fontSize: 24,
+    fontWeight: '600',
+    color: '#1a1a1a',
+    backgroundColor: '#fff',
+    textAlign: 'center',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+  },
+  resendContainer: {
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  timerText: {
+    fontSize: 14,
+    color: '#666',
+    fontStyle: 'italic',
+  },
+  resendButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  resendButtonText: {
+    color: '#434fa8',
+    fontSize: 14,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   
   // Modal Styles

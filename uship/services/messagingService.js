@@ -304,10 +304,10 @@ export const createOrFindConversation = async (customerId, driverId, customerInf
     const conversationData = {
       ...(orderId && { orderId }),
       customerId: customerId,
-      customerName: customerInfo.name || customerInfo.username,
+      customerName: customerInfo.fullName,
       customerEmail: customerInfo.email,
       driverId: driverId,
-      driverName: driverInfo.name || driverInfo.username,
+      driverName: driverInfo.fullName,
       driverEmail: driverInfo.email,
       lastMessage: '',
       lastMessageAt: new Date(),
@@ -380,13 +380,11 @@ export const createConversationForOrder = async (orderId, customer, driver) => {
       customer.userId, 
       driver.driverId, 
       {
-        name: customer.userName,
-        username: customer.userName,
+        fullName: customer.fullName,
         email: customer.userEmail
       },
       {
-        name: driver.driverName,
-        username: driver.driverName,
+        fullName: driver.driverName,
         email: driver.driverEmail
       },
       orderId

@@ -19,8 +19,7 @@ export default function LoginScreen({ onSignUp }) {
   const { login, signup } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [username, setUsername] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [fullName, setFullName] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -31,8 +30,8 @@ export default function LoginScreen({ onSignUp }) {
       return;
     }
 
-    if (isSignUp && (!username || !phoneNumber)) {
-      Alert.alert('Error', 'Please fill in all fields for sign up');
+    if (isSignUp && !fullName) {
+      Alert.alert('Error', 'Please fill in your full name for sign up');
       return;
     }
 
@@ -129,8 +128,8 @@ export default function LoginScreen({ onSignUp }) {
                     style={styles.input}
                     placeholder="Full Name"
                     placeholderTextColor="#999"
-                    value={username}
-                    onChangeText={setUsername}
+                    value={fullName}
+                    onChangeText={setFullName}
                     autoCapitalize="words"
                   />
                 </View>
@@ -171,19 +170,7 @@ export default function LoginScreen({ onSignUp }) {
                 </TouchableOpacity>
               </View>
 
-              {isSignUp && (
-                <View style={styles.inputWrapper}>
-                  <Ionicons name="call-outline" size={20} color="#434fa8" style={styles.inputIcon} />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Phone Number"
-                    placeholderTextColor="#999"
-                    value={phoneNumber}
-                    onChangeText={setPhoneNumber}
-                    keyboardType="phone-pad"
-                  />
-                </View>
-              )}
+
             </View>
 
             <TouchableOpacity

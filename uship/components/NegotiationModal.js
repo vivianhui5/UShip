@@ -66,7 +66,7 @@ const NegotiationModal = ({
       proposedPrice: negotiationType === 'counter' ? parseFloat(proposedPrice) : order.bidPrice,
       driverInfo: {
         driverId: currentUser.id,
-        driverName: currentUser.username,
+        driverName: currentUser.fullName,
         driverEmail: currentUser.email
       }
     };

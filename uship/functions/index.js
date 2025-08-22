@@ -77,9 +77,9 @@ exports.createStripeCustomer = functions.https.onRequest(async (req, res) => {
         return res.status(400).json({error: "Valid email is required"});
       }
 
-      if (!customerData.username || typeof customerData.username !== "string" ||
-          customerData.username.length < 2) {
-        return res.status(400).json({error: "Valid username is required"});
+      if (!customerData.fullName || typeof customerData.fullName !== "string" ||
+        customerData.fullName.length < 2) {
+        return res.status(400).json({error: "Valid full name is required"});
       }
 
       logger.info("Creating Stripe customer for user:", user.uid);
@@ -91,7 +91,7 @@ exports.createStripeCustomer = functions.https.onRequest(async (req, res) => {
 
       const customer = await stripe.customers.create({
         email: customerData.email,
-        name: customerData.username, // Use username as the name for Stripe
+        name: customerData.fullName, // Use fullName as the name for Stripe
         metadata: {
           firebaseUid: user.uid,
           ...customerData.metadata,
@@ -387,6 +387,188 @@ exports.deletePaymentMethod = functions.https.onRequest(async (req, res) => {
       res.json({success: true});
     } catch (error) {
       logger.error("Error removing payment method:", error);
+      res.status(500).json({error: error.message});
+    }
+  });
+});
+
+// ===== EMAIL VERIFICATION FUNCTIONS =====
+
+exports.sendVerificationCode = functions.https.onRequest(async (req, res) => {
+  return corsHandler(req, res, async () => {
+    try {
+      const {email} = req.body;
+
+      // Input validation
+      if (!email || typeof email !== "string" || !email.includes("@")) {
+        return res.status(400).json({error: "Valid email is required"});
+      }
+
+      logger.info("Sending verification code to:", email);
+
+      // Generate a random 6-digit code
+      const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+      // Store the code in Firestore with expiration (5 minutes)
+      const verificationRef = db.collection("emailVerifications").doc(email);
+      await verificationRef.set({
+        code: verificationCode,
+        email: email,
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes
+        attempts: 0,
+      });
+
+      // Send verification email using Firebase Admin SDK
+      try {
+        const mailOptions = {
+          from: `"BoxRides" <noreply@${process.env.GMAIL_USER || "uship-4a210.appspotmail.com"}>`,
+          to: email,
+          subject: "Verify Your Email - BoxRides",
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+              <div style="text-align: center; margin-bottom: 30px;">
+                <h1 style="color: #434fa8; margin: 0;">BoxRides</h1>
+                <p style="color: #666; font-size: 18px; margin: 10px 0;">Email Verification</p>
+              </div>
+              
+              <div style="background-color: #f8f9fa; padding: 30px; border-radius: 10px; margin-bottom: 30px;">
+                <h2 style="color: #333; margin: 0 0 20px 0;">Your verification code is:</h2>
+                <div style="background-color: #434fa8; color: white; font-size: 32px; font-weight: bold; padding: 20px; border-radius: 8px; text-align: center; letter-spacing: 5px; margin: 20px 0;">
+                  ${verificationCode}
+                </div>
+                <p style="color: #666; margin: 0; text-align: center;">
+                  This code will expire in 5 minutes
+                </p>
+              </div>
+              
+              <div style="text-align: center; color: #666; font-size: 14px;">
+                <p>If you didn't request this code, please ignore this email.</p>
+                <p>© 2024 UShip. All rights reserved.</p>
+              </div>
+            </div>
+          `,
+        };
+
+        // Use Gmail for email sending
+        let emailSent = false;
+
+        try {
+          logger.info("Attempting to send email via Gmail with updated config...");
+          const nodemailer = require("nodemailer");
+          const transporter = nodemailer.createTransport({
+            service: "gmail",
+            auth: {
+              user: functions.config().gmail ? functions.config().gmail.user : "vivianhui05@gmail.com",
+              pass: functions.config().gmail ? functions.config().gmail.password : null,
+            },
+          });
+
+          // Update from address to use Gmail
+          const gmailMailOptions = {
+            ...mailOptions,
+            from: "vivianhui05@gmail.com", // Use your Gmail address
+          };
+
+          await transporter.sendMail(gmailMailOptions);
+          emailSent = true;
+          logger.info("✅ Email sent successfully via Gmail");
+        } catch (gmailError) {
+          logger.error("❌ Gmail error:", gmailError);
+          logger.error("❌ Gmail error details:", {
+            message: gmailError.message,
+            code: gmailError.code,
+            response: gmailError.response || "No response",
+          });
+        }
+
+        // Fallback: log the code for development/testing
+        if (!emailSent) {
+          logger.info(`📧 Verification code for ${email}: ${verificationCode}`);
+          logger.warn("⚠️ No email service configured or all services failed. Code logged above for testing purposes.");
+        }
+
+        logger.info("Verification email sent successfully to:", email);
+      } catch (emailError) {
+        logger.error("Error sending verification email:", emailError);
+        // Don't fail the request if email fails - just log it
+        // In production, you might want to handle this differently
+      }
+
+      res.json({
+        success: true,
+        message: "Verification code sent to your email",
+      });
+    } catch (error) {
+      logger.error("Error sending verification code:", error);
+      res.status(500).json({error: error.message});
+    }
+  });
+});
+
+exports.verifyEmailCode = functions.https.onRequest(async (req, res) => {
+  return corsHandler(req, res, async () => {
+    try {
+      const {email, code} = req.body;
+
+      // Debug logging
+      logger.info("Received verification request:", {email, code, codeType: typeof code, codeLength: code ? code.length : "undefined"});
+
+      // Input validation
+      if (!email || typeof email !== "string" || !email.includes("@")) {
+        return res.status(400).json({error: "Valid email is required"});
+      }
+      if (!code || typeof code !== "string" || code.length !== 6) {
+        logger.error("Code validation failed:", {code, codeType: typeof code, codeLength: code ? code.length : "undefined"});
+        return res.status(400).json({error: "Valid 6-digit code is required"});
+      }
+
+      logger.info("Verifying code for:", email);
+
+      // Get the verification record
+      const verificationRef = db.collection("emailVerifications").doc(email);
+      const verificationDoc = await verificationRef.get();
+
+      if (!verificationDoc.exists) {
+        return res.status(400).json({error: "No verification code found for this email"});
+      }
+
+      const verificationData = verificationDoc.data();
+
+      // Check if code has expired
+      if (new Date() > verificationData.expiresAt.toDate()) {
+        await verificationRef.delete();
+        return res.status(400).json({error: "Verification code has expired"});
+      }
+
+      // Check if too many attempts
+      if (verificationData.attempts >= 3) {
+        await verificationRef.delete();
+        return res.status(400).json({error: "Too many failed attempts. Please request a new code."});
+      }
+
+      // Check if code matches
+      if (verificationData.code !== code) {
+        // Increment attempts
+        await verificationRef.update({
+          attempts: verificationData.attempts + 1,
+        });
+        return res.status(400).json({error: "Invalid verification code"});
+      }
+
+      // Code is valid - mark email as verified
+      await verificationRef.update({
+        verified: true,
+        verifiedAt: new Date(),
+      });
+
+      logger.info("Email verified successfully for:", email);
+
+      res.json({
+        success: true,
+        message: "Email verified successfully",
+      });
+    } catch (error) {
+      logger.error("Error verifying email code:", error);
       res.status(500).json({error: error.message});
     }
   });

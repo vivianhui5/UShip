@@ -78,7 +78,7 @@ const OrderCard = ({
 
       <View style={styles.customerInfo}>
         <Text style={styles.customerLabel}>Customer:</Text>
-        <Text style={styles.customerText}>{order.customerName || order.userName || 'Unknown Customer'}</Text>
+        <Text style={styles.customerText}>{order.customerName || order.fullName || 'Unknown Customer'}</Text>
       </View>
 
       {order.notes && (

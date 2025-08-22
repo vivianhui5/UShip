@@ -716,7 +716,7 @@ export const createOrGetStripeCustomer = async (userId, userInfo) => {
     // Create new Stripe customer
     const customer = await mockStripeAPI.customers.create({
       email: userInfo.email,
-      name: userInfo.username || userInfo.name,
+              name: userInfo.fullName || userInfo.name,
       phone: userInfo.phoneNumber || userInfo.phone,
       metadata: {
         userId: userId
@@ -1175,7 +1175,7 @@ export const createStripeCustomer = async (customerData) => {
     // Use the mock Stripe API for customer creation
     const customer = await mockStripeAPI.customers.create({
       email: customerData.email,
-      name: customerData.username || customerData.name,
+              name: customerData.fullName || customerData.name,
       metadata: customerData.metadata || {}
     });
     

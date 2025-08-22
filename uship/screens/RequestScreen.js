@@ -203,7 +203,7 @@ export default function RequestScreen({ navigation }) {
       console.log('🔍 Customer profile for order:', {
         id: customerProfile.id,
         fullName: customerProfile.fullName,
-        username: customerProfile.username,
+        fullName: customerProfile.fullName,
         email: customerProfile.email
       });
 
@@ -214,8 +214,8 @@ export default function RequestScreen({ navigation }) {
 
       const orderData = {
         customerId: customerProfile.id,
-        customerName: customerProfile.fullName || customerProfile.username,
-        userName: customerProfile.fullName || customerProfile.username, // Also add userName for compatibility
+        customerName: customerProfile.fullName,
+        userName: customerProfile.fullName, // Use fullName for compatibility
         customerEmail: customerProfile.email,
         pickupAddress: formData.pickupAddress,
         destinationAddress: formData.destinationAddress,
@@ -1454,12 +1454,12 @@ const styles = StyleSheet.create({
     color: '#1a1a1a',
   },
   termsButton: {
-    backgroundColor: '#434fa8',
+    backgroundColor: '#f0f0f0',
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderRadius: 10,
     alignItems: 'center',
-    shadowColor: '#434fa8',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
@@ -1468,7 +1468,7 @@ const styles = StyleSheet.create({
   termsButtonText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#fff',
+    color: '#434fa8',
   },
   agreementContainer: {
     marginTop: 8,
@@ -1625,12 +1625,14 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
     letterSpacing: 1,
     backgroundColor: '#f0f2ff',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#434fa8',
     marginBottom: 12,
+    textAlign: 'center',
+    minWidth: 200,
   },
   packageIdNote: {
     fontSize: 14,
