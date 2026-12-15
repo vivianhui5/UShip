@@ -17,5 +17,6 @@ A React Native app for requesting package pickups and deliveries. Drivers use th
 ## Run locally
 
 - `cd uship && npm install`
-- Add your Firebase, Stripe and Google keys to `uship/.env` and `uship/functions/.env`
+- Put your Firebase web config in `uship/config/firebase.js` and your Stripe publishable key in `uship/App.js`
+- Set the Cloud Functions secrets (Stripe secret key, Google Maps key) with `firebase functions:config:set`
 - `npx expo start`
