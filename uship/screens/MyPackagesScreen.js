@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, FlatList, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import OrderCard from '../components/OrderCard';
 import LiveLocationTracker from '../components/LiveLocationTracker';
 import ReviewSection from '../components/ReviewSection';
-import { getUserOrders as getOrdersByCustomer, cancelOrder } from '../services/orderServiceNew';
+import { getUserOrders as getOrdersByCustomer, cancelOrder } from '../services/orderService';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatTime } from '../utils/dateUtils';
-import { getCoordinatesWithCache } from '../utils/distanceUtilsNew';
+import { getCoordinatesWithCache } from '../utils/distanceUtils';
 import { formatVerificationCode } from '../utils/codeUtils';
 
 export default function MyPackagesScreen({ navigation }) {
@@ -27,12 +26,10 @@ export default function MyPackagesScreen({ navigation }) {
   const loadOrders = async () => {
     try {
       if (!customerProfile?.id) {
-        console.log('No customer profile available');
         setLoading(false);
         return;
       }
 
-      console.log('Loading orders for customer:', customerProfile.id);
       const customerOrders = await getOrdersByCustomer(customerProfile.id);
       
       // Check and fix missing coordinates for existing orders
@@ -40,31 +37,27 @@ export default function MyPackagesScreen({ navigation }) {
         customerOrders.map(async (order) => {
           // If order already has coordinates, return as-is
           if (order.destinationCoords && order.destinationCoords.lat) {
-            console.log('✅ Order', order.id, 'has coordinates:', order.destinationCoords);
             return order;
           }
           
           // If no coordinates, try to get them from the address
           if (order.destinationAddress) {
-            console.log('🌍 Getting coordinates for order', order.id, 'destination:', order.destinationAddress);
             try {
               const cache = {};
               const setCacheCallback = () => {};
               const coords = await getCoordinatesWithCache(order.destinationAddress, cache, setCacheCallback);
               
               if (coords) {
-                console.log('✅ Got coordinates for order', order.id, ':', coords);
                 return {
                   ...order,
                   destinationCoords: coords
                 };
               }
             } catch (error) {
-              console.warn('⚠️ Could not get coordinates for order', order.id, ':', error);
+              console.warn('Could not get coordinates for order', order.id, ':', error);
             }
           }
           
-          console.log('❌ Order', order.id, 'has no coordinates');
           return order;
         })
       );
@@ -169,7 +162,6 @@ export default function MyPackagesScreen({ navigation }) {
         selectedOrderId: order.id
       };
       
-      console.log('🚀 Navigating to Messages with params:', navParams);
       navigation.navigate('Messages', navParams);
     } catch (error) {
       console.error('Error handling message to driver:', error);
@@ -192,9 +184,6 @@ export default function MyPackagesScreen({ navigation }) {
     if (!orderToCancel) return;
 
     try {
-      // Call the cancel order function
-      const { cancelOrder } = await import('../services/orderServiceNew');
-      
       const result = await cancelOrder(orderToCancel.id);
       
       if (result.success) {
@@ -238,9 +227,8 @@ export default function MyPackagesScreen({ navigation }) {
               message: `Order from start to end has been cancelled by the customer.`,
             }, conversationId);
 
-            console.log('✅ Cancellation message sent to driver');
           } catch (messageError) {
-            console.error('❌ Error sending cancellation message:', messageError);
+            console.error('Error sending cancellation message:', messageError);
             // Don't fail the entire cancellation if message fails
           }
         }
@@ -400,10 +388,7 @@ export default function MyPackagesScreen({ navigation }) {
               <View style={styles.expandedSection}>
                 <Text style={styles.expandedSectionTitle}>Live Tracking</Text>
                 {(() => {
-                  console.log('🎯 Checking destinationCoords for order', item.id, ':', JSON.stringify(item.destinationCoords, null, 2));
-                  
                   if (!item.destinationCoords) {
-                    console.log('❌ No destinationCoords at all');
                     return (
                       <View style={styles.noTrackingContainer}>
                         <Ionicons name="location" size={24} color="#666" />
@@ -418,7 +403,6 @@ export default function MyPackagesScreen({ navigation }) {
                   const hasValidLon = item.destinationCoords.longitude || item.destinationCoords.lon;
                   
                   if (!hasValidLat || !hasValidLon) {
-                    console.log('❌ Invalid coordinates - lat:', hasValidLat, 'lon:', hasValidLon);
                     return (
                       <View style={styles.noTrackingContainer}>
                         <Ionicons name="location" size={24} color="#666" />
@@ -429,7 +413,6 @@ export default function MyPackagesScreen({ navigation }) {
                     );
                   }
                   
-                  console.log('✅ Valid coordinates found, rendering LiveLocationTracker');
                   return (
                     <LiveLocationTracker
                       key={`tracker-${item.id}`}

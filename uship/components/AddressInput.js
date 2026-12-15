@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as AddressUtils from '../utils/addressUtilsNew';
+import * as AddressUtils from '../utils/addressUtils';
 
 const AddressInput = forwardRef(({ 
   label,
@@ -178,7 +178,6 @@ const AddressInput = forwardRef(({
     
     try {
       const addresses = await AddressUtils.searchAddresses(text, 8); // Get 8 but show 5 initially
-      console.log('📍 AddressInput received addresses:', addresses);
       
       if (addresses && addresses.length > 0) {
         // Convert to the format expected by the UI
@@ -191,7 +190,6 @@ const AddressInput = forwardRef(({
           }
         }));
         
-        console.log('📍 UI predictions formatted:', uiPredictions);
         setPredictions(uiPredictions);
         setShowPredictions(true);
       } else {
@@ -234,7 +232,6 @@ const AddressInput = forwardRef(({
       startSpinning(); // Start spinning animation
       
       const placeDetails = await AddressUtils.getPlaceDetails(placeId);
-      console.log('📍 Selected address details:', placeDetails);
       
       if (placeDetails) {
         const address = placeDetails.formatted_address;
@@ -318,7 +315,7 @@ const AddressInput = forwardRef(({
       // Test AsyncStorage first
       const storageWorking = await testAsyncStorage();
       if (!storageWorking) {
-        console.error('❌ AsyncStorage is not working properly!');
+        console.error('AsyncStorage is not working properly!');
         return;
       }
       

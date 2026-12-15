@@ -1,12 +1,25 @@
-// \u26a0\ufe0f LEGACY ADDRESS UTILS - DEPRECATED  
-// This service is kept for fallback purposes only
-// Production uses Firebase Functions for secure API calls
+import * as FunctionsService from '../services/functionsService';
 
-// Google Places API key REMOVED FOR SECURITY
-// const GOOGLE_PLACES_API_KEY = 'REMOVED_FOR_SECURITY_USE_FIREBASE_FUNCTIONS';
+// Set to false once Cloud Functions turn out to be unreachable
+let useFunctions = true;
+
+// Lazy initialization - only test when first function is called
+let hasInitialized = false;
+const initializeAddressService = async () => {
+  if (hasInitialized) return;
+  hasInitialized = true;
+  
+  try {
+    const functionsAvailable = await FunctionsService.testFunctionsConnection();
+    useFunctions = functionsAvailable;
+  } catch (error) {
+    console.warn('Functions connection test failed:', error);
+    useFunctions = false;
+  }
+};
 
 /**
- * Search for address suggestions using Google Places API
+ * Search for address suggestions via Firebase Functions
  * @param {string} query - The search query
  * @param {number} maxResults - Maximum number of results to return (default: 5)
  * @returns {Promise<Array>} Array of address suggestions
@@ -14,91 +27,38 @@
 export const searchAddresses = async (query, maxResults = 5) => {
   if (query.length < 3) return [];
   
-  try {
-    // ⚠️ LEGACY SERVICE - API key removed for security
-    // This function will return empty results
-    console.warn('⚠️ Google Places API key not available, returning empty results');
-    throw new Error('Google Places API not available');
-    
-    const autocompleteResponse = await fetch(autocompleteUrl);
-    const autocompleteData = await autocompleteResponse.json();
-    
-    if (autocompleteData.status === 'OK' && autocompleteData.predictions) {
-      // Get detailed information for each prediction to get coordinates
-      const detailedSuggestions = await Promise.all(
-        autocompleteData.predictions.slice(0, maxResults).map(async (prediction) => {
-          try {
-            const detailUrl = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${prediction.place_id}&fields=geometry,formatted_address&key=${GOOGLE_PLACES_API_KEY}`;
-            const detailResponse = await fetch(detailUrl);
-            const detailData = await detailResponse.json();
-            
-            if (detailData.status === 'OK' && detailData.result && detailData.result.geometry) {
-              return {
-                display_name: prediction.description,
-                lat: detailData.result.geometry.location.lat,
-                lon: detailData.result.geometry.location.lng,
-                place_id: prediction.place_id,
-                formatted_address: detailData.result.formatted_address
-              };
-            }
-            return null;
-          } catch (error) {
-            console.error('Error getting place details for:', prediction.place_id, error);
-            return null;
-          }
-        })
-      );
-      
-      const validSuggestions = detailedSuggestions.filter(s => s !== null);
-      return validSuggestions;
-    } else if (autocompleteData.status === 'ZERO_RESULTS') {
-      return [];
-    } else {
-      console.error('Google Places API error:', autocompleteData.status, autocompleteData.error_message);
-      return [];
+  await initializeAddressService();
+
+  if (useFunctions) {
+    try {
+      const result = await FunctionsService.searchAddressesWithCoords(query, maxResults, 'us');
+      return result.addresses || [];
+    } catch (error) {
+      console.warn('Functions address search failed:', error);
+      useFunctions = false;
     }
-  } catch (error) {
-    console.error('Google Places API error:', error);
-    return [];
   }
+
+  // No client-side fallback: the Places API key only lives in Cloud Functions
+  return [];
 };
 
 /**
- * Create a debounced address search function
- * @param {Function} callback - Function to call with search results
- * @param {number} delay - Delay in milliseconds (default: 500)
- * @returns {Object} Object with searchFunction and clearTimeout function
+ * Get place details via Firebase Functions
+ * @param {string} placeId - Google Places place ID
+ * @param {string} fields - Fields to retrieve
+ * @returns {Promise<Object|null>} Place details object
  */
-export const createDebouncedAddressSearch = (callback, delay = 500) => {
-  let timeout = null;
-  
-  const searchFunction = async (query) => {
-    // Clear previous timeout
-    if (timeout) {
-      clearTimeout(timeout);
+export const getPlaceDetails = async (placeId, fields = 'geometry,formatted_address') => {
+  if (useFunctions) {
+    try {
+      const result = await FunctionsService.getPlaceDetails(placeId, fields);
+      return result.result || null;
+    } catch (error) {
+      console.warn('Functions place details failed:', error);
+      useFunctions = false;
     }
-    
-    if (query.length >= 3) {
-      timeout = setTimeout(async () => {
-        try {
-          const suggestions = await searchAddresses(query);
-          callback(suggestions);
-        } catch (error) {
-          console.error('Debounced search error:', error);
-          callback([]);
-        }
-      }, delay);
-    } else {
-      callback([]);
-    }
-  };
-  
-  const clearSearch = () => {
-    if (timeout) {
-      clearTimeout(timeout);
-      timeout = null;
-    }
-  };
-  
-  return { searchFunction, clearSearch };
-}; 
+  }
+
+  return null;
+};

@@ -100,10 +100,6 @@ export const getDistanceMatrix = async (origins, destinations, units = 'imperial
   return await callFunction('getDistanceMatrixV2', { origins, destinations, units });
 };
 
-export const addressAutocomplete = async (query, maxResults = 5, country = 'us') => {
-  return await callFunction('addressAutocompleteV2', { query, maxResults, country });
-};
-
 export const getPlaceDetails = async (placeId, fields = 'geometry,formatted_address') => {
   return await callFunction('getPlaceDetailsV2', { placeId, fields });
 };

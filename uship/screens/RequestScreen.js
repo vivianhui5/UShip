@@ -3,12 +3,12 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIn
 import { Ionicons } from '@expo/vector-icons';
 import AddressInput from '../components/AddressInput';
 import PaymentMethodsModal from '../components/PaymentMethodsModal';
-import { createOrder } from '../services/orderServiceNew';
-import { getCustomerPaymentMethods } from '../services/paymentServiceNew';
+import { createOrder } from '../services/orderService';
+import { getCustomerPaymentMethods } from '../services/paymentService';
 import { useAuth } from '../context/AuthContext';
 import { formatVerificationCode } from '../utils/codeUtils';
 
-import { getCoordinatesWithCache } from '../utils/distanceUtilsNew';
+import { getCoordinatesWithCache } from '../utils/distanceUtils';
 
 export default function RequestScreen({ navigation }) {
   const { customerProfile } = useAuth();
@@ -45,7 +45,6 @@ export default function RequestScreen({ navigation }) {
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [showPackageIdModal, setShowPackageIdModal] = useState(false);
-  const [createdOrderId, setCreatedOrderId] = useState(null);
   const [createdVerificationCode, setCreatedVerificationCode] = useState(null);
 
   // Load default payment method when component mounts
@@ -62,7 +61,6 @@ export default function RequestScreen({ navigation }) {
         // Find the default payment method
         const defaultMethod = methods.find(method => method.isDefault);
         if (defaultMethod) {
-          console.log('Auto-selecting default payment method:', defaultMethod);
           setSelectedPaymentMethod(defaultMethod);
         }
       }
@@ -93,8 +91,6 @@ export default function RequestScreen({ navigation }) {
       selectedPaymentMethod
     );
   };
-
-
 
   const handleSubmit = async () => {
     if (!customerProfile) {
@@ -177,7 +173,6 @@ export default function RequestScreen({ navigation }) {
 
     try {
       setLoading(true);
-      console.log('Creating order with customer:', customerProfile.id);
 
       // Get coordinates for pickup and destination addresses
       let pickupCoords = null;
@@ -187,30 +182,15 @@ export default function RequestScreen({ navigation }) {
         const cache = {};
         const setCacheCallback = () => {}; // No-op for simple usage
         
-        console.log('🌍 Getting coordinates for addresses...');
         [pickupCoords, destinationCoords] = await Promise.all([
           getCoordinatesWithCache(formData.pickupAddress, cache, setCacheCallback),
           getCoordinatesWithCache(formData.destinationAddress, cache, setCacheCallback)
         ]);
         
-        console.log('📍 Pickup coordinates:', pickupCoords);
-        console.log('📍 Destination coordinates:', destinationCoords);
       } catch (coordError) {
-        console.warn('⚠️ Could not get coordinates for addresses:', coordError);
+        console.warn('Could not get coordinates for addresses:', coordError);
         // Continue without coordinates - they're not essential for order creation
       }
-
-      console.log('🔍 Customer profile for order:', {
-        id: customerProfile.id,
-        fullName: customerProfile.fullName,
-        fullName: customerProfile.fullName,
-        email: customerProfile.email
-      });
-
-      // Generate verification code (will also be generated server-side as backup)
-      const generateVerificationCode = () => {
-        return Math.floor(1000000000 + Math.random() * 9000000000).toString();
-      };
 
       const orderData = {
         customerId: customerProfile.id,
@@ -237,12 +217,7 @@ export default function RequestScreen({ navigation }) {
         createdAt: new Date(),
       };
 
-      console.log('🔍 Customer name being saved:', orderData.customerName);
-      console.log('📋 Full order data:', orderData);
-      
       const orderResult = await createOrder(orderData);
-      console.log('📦 Order created successfully:', orderResult);
-      console.log('🔢 Verification code generated:', orderResult.verificationCode);
 
       // Clear the form immediately after successful order creation
       setFormData({
@@ -259,9 +234,7 @@ export default function RequestScreen({ navigation }) {
       setSelectedPaymentMethod(null);
 
       // Show package ID modal with verification code
-      setCreatedOrderId(orderResult.orderId);
       setCreatedVerificationCode(orderResult.verificationCode);
-      console.log('🎯 Setting verification code for modal:', orderResult.verificationCode);
       setShowPackageIdModal(true);
     } catch (error) {
       console.error('Error creating order:', error);
@@ -392,7 +365,6 @@ export default function RequestScreen({ navigation }) {
       }}
       customerId={customerProfile?.stripeCustomerId}
       onSelectPaymentMethod={(paymentMethod) => {
-        console.log('Selected payment method:', paymentMethod);
         setSelectedPaymentMethod(paymentMethod); // Store full object
         setShowPaymentModal(false);
       }}
@@ -429,7 +401,6 @@ export default function RequestScreen({ navigation }) {
                 value={formData.pickupAddress}
                 onChangeText={(text) => setFormData({...formData, pickupAddress: text})}
                 onSelectAddress={(place) => {
-                  console.log('Selected pickup address:', place);
                   setFormData({...formData, pickupAddress: place.formatted_address});
                 }}
                 onAddressSelected={(place) => {
@@ -438,7 +409,6 @@ export default function RequestScreen({ navigation }) {
                     if (destinationAddressRef.current) {
                       destinationAddressRef.current.focus();
                       // Add a small visual feedback that focus has moved
-                      console.log('Auto-focusing to destination address');
                     }
                   }, 150); // Slightly longer delay for better UX
                 }}
@@ -452,7 +422,6 @@ export default function RequestScreen({ navigation }) {
                 value={formData.destinationAddress}
                 onChangeText={(text) => setFormData({...formData, destinationAddress: text})}
                 onSelectAddress={(place) => {
-                  console.log('Selected destination address:', place);
                   setFormData({...formData, destinationAddress: place.formatted_address});
                 }}
                 placeholder="Enter destination address"
@@ -816,12 +785,10 @@ export default function RequestScreen({ navigation }) {
             <View style={styles.modalCalendar}>
               {(() => {
                 const generateCalendar = () => {
-                  const today = new Date();
                   const currentMonth = selectedDate.getMonth();
                   const currentYear = selectedDate.getFullYear();
                   
                   const firstDay = new Date(currentYear, currentMonth, 1);
-                  const lastDay = new Date(currentYear, currentMonth + 1, 0);
                   const startDate = new Date(firstDay);
                   startDate.setDate(startDate.getDate() - firstDay.getDay());
                   
@@ -839,7 +806,6 @@ export default function RequestScreen({ navigation }) {
                 const calendarDays = generateCalendar();
                 const today = new Date();
                 const currentMonth = selectedDate.getMonth();
-                const currentYear = selectedDate.getFullYear();
                 
                 return (
                   <>

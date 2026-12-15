@@ -14,16 +14,15 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import ScreenHeader from '../components/ScreenHeader';
 import { useAuth } from '../context/AuthContext';
-import { updateCustomerProfile } from '../services/firebase';
+import { updateCustomerProfile } from '../services/profileService';
 import {
   getCustomerPaymentMethods,
   addPaymentMethod,
   deletePaymentMethod,
   setDefaultPaymentMethod,
   createStripeCustomer,
-} from '../services/paymentServiceNew';
+} from '../services/paymentService';
 import { CardField } from '@stripe/stripe-react-native';
 
 export default function ProfileScreen() {
@@ -44,12 +43,6 @@ export default function ProfileScreen() {
   });
 
   useEffect(() => {
-    console.log('🔄 useEffect triggered with customerProfile:', {
-      exists: !!customerProfile,
-      stripeCustomerId: customerProfile?.stripeCustomerId,
-      profileKeys: customerProfile ? Object.keys(customerProfile) : []
-    });
-    
     if (customerProfile) {
       setEditedProfile({
         fullName: customerProfile.fullName || '',
@@ -58,23 +51,13 @@ export default function ProfileScreen() {
       
       // Only load payment methods if we have a Stripe customer ID
       if (customerProfile.stripeCustomerId) {
-        console.log('✅ Profile has Stripe customer ID, loading payment methods...');
         loadPaymentMethods();
-      } else {
-        console.log('⚠️ Profile loaded but no Stripe customer ID yet');
       }
     }
   }, [customerProfile]);
 
   const loadPaymentMethods = async () => {
-    console.log('🔍 loadPaymentMethods called with customerProfile:', {
-      exists: !!customerProfile,
-      stripeCustomerId: customerProfile?.stripeCustomerId,
-      fullProfile: customerProfile
-    });
-    
     if (!customerProfile?.stripeCustomerId) {
-      console.log('No Stripe customer ID found, skipping payment methods load');
       setPaymentMethods([]);
       return;
     }
@@ -90,7 +73,6 @@ export default function ProfileScreen() {
       // Check if this is a fake customer ID that needs cleanup
       if (error.message.includes('No such customer') && 
           customerProfile.stripeCustomerId === 'cus_gzw6qslbn') {
-        console.log('Detected fake Stripe customer ID, updating with real one...');
         await cleanupFakeCustomerId();
         return;
       }
@@ -111,8 +93,6 @@ export default function ProfileScreen() {
 
   const cleanupFakeCustomerId = async () => {
     try {
-      console.log('Cleaning up fake Stripe customer ID...');
-      
       // Check if there's a real Stripe customer to use instead
       const realStripeCustomerId = 'cus_Srsr974lS67xwd'; // Real customer ID from Stripe
       
@@ -125,9 +105,7 @@ export default function ProfileScreen() {
       
       await updateCustomerProfile(customerProfile.id, updatedCustomer);
       await refreshProfile(); // Refresh the profile in context
-      
-      console.log('✅ Updated profile with real Stripe customer ID:', realStripeCustomerId);
-      
+
       // Show user message
       Alert.alert(
         'Payment Setup Fixed',
@@ -266,7 +244,6 @@ export default function ProfileScreen() {
       
       // Create Stripe customer if it doesn't exist
       if (!stripeCustomerId) {
-        console.log('Creating Stripe customer for existing profile...');
         const stripeCustomer = await createStripeCustomer({
           email: customerProfile.email,
           fullName: customerProfile.fullName, // Use fullName instead of username
@@ -277,7 +254,6 @@ export default function ProfileScreen() {
         });
         
         stripeCustomerId = stripeCustomer.customer.id;
-        console.log('✅ Stripe customer created with ID:', stripeCustomerId);
         
         // Update the customer profile with Stripe customer ID
         const updatedCustomer = {
@@ -286,10 +262,8 @@ export default function ProfileScreen() {
           updatedAt: new Date(),
         };
         
-        console.log('💾 Updating existing customer profile with stripeCustomerId:', stripeCustomerId);
         await updateCustomerProfile(customerProfile.id, updatedCustomer);
         await refreshProfile(); // Refresh the profile in context
-        console.log('✅ Customer profile updated with Stripe customer ID');
       }
       
       // Add payment method using SetupIntent (secure)
@@ -402,7 +376,6 @@ export default function ProfileScreen() {
                 {customerProfile?.email || 'email@example.com'}
               </Text>
             </View>
-            
 
           </View>
 
@@ -432,8 +405,6 @@ export default function ProfileScreen() {
                   autoCapitalize="none"
               />
             </View>
-
-
 
               <TouchableOpacity
                 style={styles.saveButton}
@@ -596,7 +567,6 @@ export default function ProfileScreen() {
                     marginVertical: 10,
                   }}
                   onCardChange={(cardDetails) => {
-                    console.log('Card details changed:', cardDetails);
                     setCardForm(cardDetails);
                   }}
                 />

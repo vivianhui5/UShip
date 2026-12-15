@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Alert, TouchableOpacity, Platform, Dimensions, TouchableWithoutFeedback, Pressable } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
-import { subscribeToDriverLocation, getEstimatedArrivalTime, calculateDistance } from '../services/locationService';
-import { onSnapshot } from 'firebase/firestore';
+import { subscribeToDriverLocation, getEstimatedArrivalTime } from '../services/locationService';
 
 export default function LiveLocationTracker({ orderId, destinationCoords, onClose, compact = false, isPaused = false }) {
   // Validate props immediately
@@ -11,14 +10,6 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   const safePaused = Boolean(isPaused);
   const safeCompact = Boolean(compact);
   const mapRef = React.useRef(null);
-  
-  // Debug logging for props
-  console.log('🎯 LiveLocationTracker initialized with:', {
-    orderId: safeOrderId,
-    destinationCoords: destinationCoords,
-    destinationCoordsType: typeof destinationCoords,
-    destinationCoordsKeys: destinationCoords ? Object.keys(destinationCoords) : null
-  });
   
   // Early return if invalid props
   if (!safeOrderId) {
@@ -32,7 +23,6 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   const [driverLocation, setDriverLocation] = useState(null);
   const [lastUpdate, setLastUpdate] = useState(null);
   const [eta, setEta] = useState(null);
-  const [isActive, setIsActive] = useState(false);
   const [error, setError] = useState(null);
   const [isMounted, setIsMounted] = useState(true);
   const [subscriptionActive, setSubscriptionActive] = useState(false);
@@ -42,20 +32,12 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
       return;
     }
 
-    console.log('🎯 Setting up driver location subscription for order:', safeOrderId);
     setSubscriptionActive(true);
     
-    const unsubscribe = subscribeToDriverLocation(safeOrderId, async (location, paused = false) => {
+    const unsubscribe = subscribeToDriverLocation(safeOrderId, async (location) => {
       if (!isMounted) return;
       
       const now = new Date();
-      console.log('📍 Driver location update received at', now.toLocaleTimeString(), {
-        orderId: safeOrderId,
-        hasLocation: !!location,
-        paused: paused,
-        longitude: location?.longitude,
-        timestamp: location?.timestamp
-      });
       
       if (location) {
         // Store location directly and update timestamp
@@ -77,54 +59,43 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
           }
         }
         
-        console.log('🕒 Setting lastUpdate to:', updateTime);
         setLastUpdate(updateTime);
-        setIsActive(!paused);
         setError(null);
         
         // Calculate ETA if we have destination coordinates
         if (destinationCoords) {
-          console.log('🎯 Processing destinationCoords for ETA:', destinationCoords);
-          
           const lat = destinationCoords.latitude || destinationCoords.lat;
           const lon = destinationCoords.longitude || destinationCoords.lon;
-          
-          console.log('🎯 Extracted coordinates - lat:', lat, 'lon:', lon);
-          
+
           if (lat && lon) {
             const normalizedDestination = {
               latitude: lat,
               longitude: lon
             };
-            
-            console.log('🎯 Normalized destination for ETA:', normalizedDestination);
-            
+
             try {
               const etaResult = await getEstimatedArrivalTime(location, normalizedDestination);
               if (etaResult && isMounted) {
-                console.log('✅ ETA calculated successfully:', etaResult);
                 setEta(etaResult);
               }
             } catch (etaError) {
               console.warn('Failed to calculate ETA:', etaError);
             }
           } else {
-            console.warn('⚠️ Missing latitude or longitude in destinationCoords');
+            console.warn('Missing latitude or longitude in destinationCoords');
           }
         } else {
-          console.warn('⚠️ No destinationCoords provided');
+          console.warn('No destinationCoords provided');
         }
       } else {
         // No location data
         setDriverLocation(null);
-        setIsActive(false);
         setEta(null);
       }
     });
 
     // Cleanup function
     return () => {
-      console.log('🧹 Cleaning up driver location subscription for order:', safeOrderId);
       setSubscriptionActive(false);
       if (unsubscribe) {
         unsubscribe();
@@ -154,7 +125,6 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   const formatLastUpdate = () => {
     try {
       if (!lastUpdate) {
-        console.log('🕒 formatLastUpdate: No lastUpdate value');
         return 'Never';
       }
       
@@ -166,27 +136,21 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
         try {
           updateDate = new Date(lastUpdate);
         } catch (parseError) {
-          console.warn('🕒 Error parsing lastUpdate to Date:', lastUpdate, parseError);
+          console.warn('Error parsing lastUpdate to Date:', lastUpdate, parseError);
           return 'Never';
         }
       }
       
       // Validate the date
       if (isNaN(updateDate.getTime())) {
-        console.warn('🕒 Invalid lastUpdate date:', lastUpdate);
+        console.warn('Invalid lastUpdate date:', lastUpdate);
         return 'Never';
       }
       
       const diffInSeconds = Math.floor((now - updateDate) / 1000);
-      
-      console.log('🕒 formatLastUpdate calculation:', {
-        now: now.toISOString(),
-        lastUpdate: updateDate.toISOString(),
-        diffInSeconds: diffInSeconds
-      });
-      
+
       if (isNaN(diffInSeconds) || diffInSeconds < 0) {
-        console.warn('🕒 Invalid time difference:', diffInSeconds);
+        console.warn('Invalid time difference:', diffInSeconds);
         return 'Never';
       }
       
@@ -224,10 +188,6 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
     
     const diffInMinutes = Math.floor((now - updateDate) / (1000 * 60));
     return diffInMinutes > 10;
-  };
-
-  const handleMapPress = () => {
-    return;
   };
 
   if (error) {

@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginScreen({ onSignUp }) {
-  const { login, signup } = useAuth();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -169,7 +169,6 @@ export default function LoginScreen({ onSignUp }) {
                   />
                 </TouchableOpacity>
               </View>
-
 
             </View>
 

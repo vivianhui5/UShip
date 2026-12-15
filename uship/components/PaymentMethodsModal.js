@@ -12,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getCustomerPaymentMethods, addPaymentMethod, createStripeCustomer } from '../services/paymentServiceNew';
+import { getCustomerPaymentMethods, addPaymentMethod } from '../services/paymentService';
 import { CardField } from '@stripe/stripe-react-native';
 
 const PaymentMethodsModal = ({ visible, onClose, onOpen, customerId, onSelectPaymentMethod }) => {
@@ -42,10 +42,8 @@ const PaymentMethodsModal = ({ visible, onClose, onOpen, customerId, onSelectPay
   const loadPaymentMethods = async () => {
     try {
     setLoading(true);
-      console.log('Loading payment methods for customer:', customerId);
       const methods = await getCustomerPaymentMethods(customerId);
       setPaymentMethods(methods || []);
-      console.log('Loaded payment methods:', methods?.length || 0);
       
       // Clear selected payment method if it no longer exists
       if (selectedPaymentMethod && !methods?.find(m => m.id === selectedPaymentMethod.id)) {
@@ -262,7 +260,6 @@ const PaymentMethodsModal = ({ visible, onClose, onOpen, customerId, onSelectPay
                     marginVertical: 10,
                   }}
                   onCardChange={(cardDetails) => {
-                    console.log('Card details changed:', cardDetails);
                     setCardForm(cardDetails);
                   }}
                 />

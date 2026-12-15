@@ -9,13 +9,3 @@ export const formatVerificationCode = (code) => {
   if (codeStr.length !== 10) return codeStr;
   return `${codeStr.slice(0,3)}-${codeStr.slice(3,6)}-${codeStr.slice(6,10)}`;
 };
-
-/**
- * Remove formatting from verification code (for database storage or comparison)
- * @param {string} formattedCode - The formatted verification code
- * @returns {string} Raw verification code without dashes
- */
-export const unformatVerificationCode = (formattedCode) => {
-  if (!formattedCode) return '';
-  return formattedCode.replace(/-/g, '');
-};

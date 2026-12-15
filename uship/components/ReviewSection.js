@@ -34,10 +34,7 @@ export default function ReviewSection({
 
   const checkOrderReviewStatus = async () => {
     try {
-      console.log('🔍 Checking review status for order:', order.id);
-      
       const eligibility = await checkReviewEligibility(order.id);
-      console.log('📊 Review eligibility:', eligibility);
       
       if (eligibility.eligible) {
         if (eligibility.alreadyReviewed) {
@@ -49,7 +46,7 @@ export default function ReviewSection({
         }
       }
     } catch (error) {
-      console.error('❌ Error checking review status:', error);
+      console.error('Error checking review status:', error);
     } finally {
       setLoading(false);
     }
@@ -57,15 +54,12 @@ export default function ReviewSection({
 
   const fetchSubmittedReview = async (driverId, orderId) => {
     try {
-      console.log('🔍 Fetching submitted review for order:', orderId);
-      
       const response = await getDriverReviews(driverId, 50, 0);
       
       if (response.success && response.reviews) {
         const orderReview = response.reviews.find(review => review.orderId === orderId);
         
         if (orderReview) {
-          console.log('✅ Found submitted review:', orderReview);
           setSubmittedReviewData({
             rating: orderReview.rating,
             note: orderReview.note || '',
@@ -75,7 +69,7 @@ export default function ReviewSection({
         }
       }
     } catch (error) {
-      console.error('❌ Error fetching submitted review:', error);
+      console.error('Error fetching submitted review:', error);
     }
   };
 
@@ -109,10 +103,9 @@ export default function ReviewSection({
       setReviewSubmitted(true);
       setReviewEligible(false);
       
-      console.log('✅ Review submitted successfully');
       Alert.alert('Success', 'Review submitted successfully!');
     } catch (error) {
-      console.error('❌ Error submitting review:', error);
+      console.error('Error submitting review:', error);
       Alert.alert('Error', 'Failed to submit review. Please try again.');
     } finally {
       setSubmitting(false);

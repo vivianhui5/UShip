@@ -19,7 +19,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 // Import messaging service to get unread count
 import { subscribeToConversations } from './services/messagingService';
 
-
+// Stripe test-mode publishable key (safe to ship in the client)
+const STRIPE_PUBLISHABLE_KEY = 'pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0';
 
 const Tab = createBottomTabNavigator();
 
@@ -29,9 +30,7 @@ function MainApp() {
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
   const [showProfileCreation, setShowProfileCreation] = useState(false);
   const navigationRef = React.useRef();
-  
 
-  
   // Set up global real-time listener for unread counts (works on all screens)
   useEffect(() => {
     if (!customerProfile?.id) return;
@@ -43,10 +42,6 @@ function MainApp() {
     
     return unsubscribe;
   }, [customerProfile?.id]);
-
-
-
-
 
   const MessagesTabIcon = ({ focused, color, size }) => {
     const iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
@@ -103,7 +98,7 @@ function MainApp() {
   if (!currentUser) {
     return (
       <StripeProvider
-        publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7XeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
+        publishableKey={STRIPE_PUBLISHABLE_KEY}
         urlScheme="boxrides"
       >
         <NavigationContainer>
@@ -134,7 +129,7 @@ function MainApp() {
     <>
       <StatusBar barStyle="dark-content" backgroundColor="#fff" />
       <StripeProvider
-        publishableKey="pk_test_51RYzKlQSsXeshODw7k95HZ9anpc9YpldTnbhjndz0nihRDB6GPj9EDeVYuyL5MQ7p0WyNQDUVSpMX4iuSV7Uzxla00vJ5OVib0"
+        publishableKey={STRIPE_PUBLISHABLE_KEY}
         urlScheme="boxrides"
       >
         <NavigationContainer ref={navigationRef}>

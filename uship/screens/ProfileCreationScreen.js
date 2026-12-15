@@ -16,10 +16,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 
-
-
 const ProfileCreationScreen = ({ onBackToLogin }) => {
-  const { initiateSignup, completeSignup, refreshProfile, currentUser, customerProfile } = useAuth();
+  const { initiateSignup, completeSignup } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -225,8 +223,6 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
       setLoading(false);
     }
   };
-
-
 
   const renderStepIndicator = () => {
     return (
@@ -487,8 +483,6 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
         return renderStep1();
     }
   };
-
-
 
   return (
     <SafeAreaView style={styles.container}>

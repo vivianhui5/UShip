@@ -1,80 +1,73 @@
-import { db } from '../config/firebase';
-import {
-  collection,
-  getDocs,
-  addDoc,
-  query,
-  where
-} from 'firebase/firestore';
+import * as FunctionsService from './functionsService';
+import * as FirestoreOrderService from './firestoreOrderService';
 
-// Direct Firestore fallback used by orderServiceNew when Cloud Functions are unavailable.
+// Whether to call Cloud Functions or fall back to direct Firestore access
+let useFunctions = true;
 
-/**
- * Get orders for a specific user
- * @param {string} userId - User ID
- * @returns {Promise<Array>} Array of user's orders
- */
+// Lazy initialization - only test when first function is called
+let hasInitialized = false;
+const initializeOrderService = async () => {
+  if (hasInitialized) return;
+  hasInitialized = true;
+  
+  try {
+    const functionsAvailable = await FunctionsService.testFunctionsConnection();
+    useFunctions = functionsAvailable;
+  } catch (error) {
+    console.warn('Functions connection test failed, using Firestore fallback:', error);
+    useFunctions = false;
+  }
+};
+
+// ===== ORDER FUNCTIONS WITH FALLBACK =====
+
 export const getUserOrders = async (userId) => {
-  try {
-    const ordersRef = collection(db, 'orders');
-    const q = query(
-      ordersRef, 
-      where('userId', '==', userId)
-    );
-    const querySnapshot = await getDocs(q);
-    
-    const orders = [];
-    querySnapshot.forEach((doc) => {
-      const data = doc.data();
-      orders.push({
-        id: doc.id,
-        ...data,
-      });
-    });
-    
-    // Sort by createdAt after fetching
-    orders.sort((a, b) => {
-      const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
-      const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
-      return dateB - dateA;
-    });
-    
-    return orders;
-  } catch (error) {
-    console.error('Error getting user orders:', error);
-    throw error;
+  await initializeOrderService();
+  
+  if (useFunctions) {
+    try {
+      const result = await FunctionsService.getUserOrders();
+      return result.orders;
+    } catch (error) {
+      console.warn('Functions call failed, falling back to Firestore:', error);
+      useFunctions = false;
+    }
   }
+  
+  // Fallback to legacy service
+  return await FirestoreOrderService.getUserOrders(userId);
 };
 
-// Generate a 10-digit verification code
-const generateVerificationCode = () => {
-  return Math.floor(1000000000 + Math.random() * 9000000000).toString();
-};
-
-/**
- * Create a new order
- * @param {Object} orderData - Order data
- * @returns {Promise<Object>} Object with orderId and verificationCode
- */
 export const createOrder = async (orderData) => {
-  try {
-    // Generate verification code
-    const verificationCode = generateVerificationCode();
-    
-    const ordersRef = collection(db, 'orders');
-    const docRef = await addDoc(ordersRef, {
-      ...orderData,
-      verificationCode: verificationCode,
-      createdAt: new Date(),
-      updatedAt: new Date()
-    });
-    
-    return {
-      orderId: docRef.id,
-      verificationCode: verificationCode
-    };
-  } catch (error) {
-    console.error('Error creating order:', error);
-    throw error;
+  await initializeOrderService();
+  
+  if (useFunctions) {
+    try {
+      const result = await FunctionsService.createOrder(orderData);
+      return {
+        orderId: result.orderId,
+        verificationCode: result.verificationCode
+      };
+    } catch (error) {
+      console.warn('Functions call failed, falling back to Firestore:', error);
+      useFunctions = false;
+    }
   }
+  
+  // Fallback to legacy service
+  return await FirestoreOrderService.createOrder(orderData);
+};
+
+export const cancelOrder = async (orderId) => {
+  if (useFunctions) {
+    try {
+      return await FunctionsService.cancelOrder(orderId);
+    } catch (error) {
+      console.warn('Functions call failed, falling back to Firestore:', error);
+      useFunctions = false;
+    }
+  }
+  
+  // For legacy service, we'd need to implement this function or use direct Firestore calls
+  throw new Error('Order cancellation not implemented in legacy service. Please use Firebase Functions.');
 };

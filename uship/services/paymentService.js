@@ -1,6 +1,5 @@
 import * as FunctionsService from './functionsService';
 
-// Flag to determine whether to use Firebase Functions or legacy service
 // Always prefer Cloud Functions for production
 let useFunctions = true;
 
@@ -21,8 +20,6 @@ const initializePaymentService = async () => {
     throw new Error('Cloud Functions are required but not accessible. Please ensure they are deployed and the app has proper network access.');
   }
 };
-
-// Note: Initialization moved to lazy - called on first function use
 
 // ===== PAYMENT FUNCTIONS (via Cloud Functions) =====
 

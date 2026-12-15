@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, Dimensions } from 'react-native';
 import { formatTime } from '../utils/dateUtils';
 
@@ -61,7 +61,7 @@ const MessageItem = ({
             source={{ uri: photoUrl }}
             style={styles.photoMessage}
             resizeMode="cover"
-            onError={() => console.log('❌ Failed to load photo:', photoUrl)}
+            onError={() => console.warn('Failed to load photo:', photoUrl)}
           />
           
           {message.message && (

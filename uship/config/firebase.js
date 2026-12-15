@@ -31,13 +31,9 @@ try {
   auth = initializeAuth(app, {
     persistence: getReactNativePersistence(AsyncStorage)
   });
-  console.log('✅ Firebase Auth initialized with persistence');
 } catch (error) {
   // If initializeAuth fails (e.g., already initialized), get existing instance
-  console.log('⚠️ Using existing auth instance:', error.message);
   auth = getAuth(app);
 }
-
-console.log('✅ Firebase initialized successfully');
 
 export { db, auth };

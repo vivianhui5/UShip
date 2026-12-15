@@ -10,7 +10,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
-  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import MessageItem from '../components/MessageItem';
@@ -18,7 +17,6 @@ import {
   sendMessage, 
   getMessages, 
   markMessagesAsRead,
-  getUserConversations,
   getConversationMessages,
   markConversationAsRead,
   subscribeToConversations,
@@ -42,14 +40,11 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   const [selectedConversationId, setSelectedConversationId] = useState(initialSelectedConversationId);
   const [selectedOrderId, setSelectedOrderId] = useState(initialSelectedOrderId);
   
-  // 🆕 Add state to track last refresh times for optimization
+  // Add state to track last refresh times for optimization
   const [lastRefreshTime, setLastRefreshTime] = useState({
     conversations: 0,
     messages: 0
   });
-  
-  // 🆕 Add app state tracking for background optimization
-  const [appState, setAppState] = useState(AppState.currentState);
 
   const flatListRef = useRef(null);
   const { customerProfile } = useAuth();
@@ -58,48 +53,26 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   const conversationsUnsubscribeRef = useRef(null);
   const messagesUnsubscribeRef = useRef(null);
 
-
-
   useEffect(() => {
     // Update internal state when route params change
     const newConversationId = route?.params?.selectedConversationId || route?.params?.conversationId;
     const newOrderId = route?.params?.selectedOrderId || route?.params?.orderId;
-    
-    console.log('🔄 Route params changed:', {
-      newConversationId,
-      newOrderId,
-      allParams: route?.params
-    });
-    
+
     setSelectedConversationId(newConversationId);
     setSelectedOrderId(newOrderId);
   }, [route?.params]);
 
   useEffect(() => {
-    console.log('🎯 Main useEffect triggered:', {
-      selectedConversationId,
-      selectedOrderId,
-      customerProfile: !!customerProfile
-    });
-    
     if (selectedConversationId || selectedOrderId) {
-      console.log('📨 Loading individual conversation messages');
       loadMessages();
-      // 🚫 REMOVED: No need to load conversations manually - real-time listener handles this
+      // No need to load conversations manually - real-time listener handles this
     } else {
-      console.log('📋 Conversations list will be loaded by real-time listener');
-      // 🚫 REMOVED: No need to load conversations manually - real-time listener handles this
+      // No need to load conversations manually - real-time listener handles this
     }
   }, [customerProfile, selectedConversationId, selectedOrderId]);
 
-  // 🆕 REAL-TIME LISTENERS - Replace polling with efficient listeners
+  // REAL-TIME LISTENERS - Replace polling with efficient listeners
   useEffect(() => {
-    console.log('🔴 Real-time listeners useEffect triggered:', {
-      customerProfileId: customerProfile?.id,
-      selectedConversationId,
-      selectedOrderId
-    });
-    
     if (!customerProfile?.id) return;
 
     // Clean up existing listeners
@@ -112,20 +85,16 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
     // Set up real-time conversation listener
     if (!selectedConversationId && !selectedOrderId) {
-      console.log('🔴 Setting up real-time conversations listener for user:', customerProfile.id);
       conversationsUnsubscribeRef.current = subscribeToConversations(
         customerProfile.id,
         (updatedConversations) => {
-          console.log('🔄 Real-time conversations update:', updatedConversations.length);
-          console.log('📊 Unread counts:', updatedConversations.map(c => ({ id: c.id, unread: c.unreadCount })));
           setConversations(updatedConversations);
           setLoading(false);
           setLastRefreshTime(prev => ({ ...prev, conversations: Date.now() }));
           
-          // 🆕 Update navbar unread count in real-time
+          // Update navbar unread count in real-time
           if (onUnreadCountChange) {
             const totalUnread = updatedConversations.reduce((total, conv) => total + (conv.unreadCount || 0), 0);
-            console.log('🔢 Total unread count:', totalUnread);
             onUnreadCountChange(totalUnread);
           }
         }
@@ -134,11 +103,9 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
 
     // Set up real-time messages listener for selected conversation
     if (selectedConversationId) {
-      console.log('🔴 Setting up real-time messages listener for conversation:', selectedConversationId);
       messagesUnsubscribeRef.current = subscribeToMessages(
         selectedConversationId,
         (updatedMessages) => {
-          console.log('🔄 Real-time messages update:', updatedMessages.length);
           setMessages([...updatedMessages].reverse());
           setLastRefreshTime(prev => ({ ...prev, messages: Date.now() }));
           
@@ -166,50 +133,9 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     };
   }, [customerProfile?.id, selectedConversationId, selectedOrderId]);
 
-  // 🆕 APP STATE LISTENER - Pause listeners when app is backgrounded
-  useEffect(() => {
-    const handleAppStateChange = (nextAppState) => {
-      if (appState.match(/inactive|background/) && nextAppState === 'active') {
-        // App came to foreground - refresh data if needed
-        console.log('📱 App came to foreground, checking if refresh needed');
-        const now = Date.now();
-        const refreshThreshold = 10 * 60 * 1000; // 10 minutes
-        
-        // 🚫 REMOVED: No need to manually refresh conversations - real-time listener handles this
-        console.log('✅ Conversations refresh handled by real-time listener');
-      }
-      setAppState(nextAppState);
-    };
-
-    const subscription = AppState.addEventListener('change', handleAppStateChange);
-    return () => subscription?.remove();
-  }, [appState, lastRefreshTime.conversations]);
-
-  const loadConversations = async () => {
-    try {
-      if (!customerProfile?.id) {
-        console.log('No customer profile available');
-        return;
-      }
-
-      console.log('📱 Loading conversations for customer:', customerProfile.id);
-      const userConversations = await getUserConversations(customerProfile.id);
-      console.log('📱 Found conversations:', userConversations.length);
-      setConversations(userConversations);
-      setLoading(false);
-    } catch (error) {
-      console.error('❌ Error loading conversations:', error);
-      setLoading(false);
-    }
-  };
-
-  // 🆕 Manual refresh function for pull-to-refresh (already exists as onRefresh)
-  // This is now handled by the existing onRefresh function
-
   const loadMessages = async () => {
     try {
       if (!customerProfile?.id) {
-        console.log('No customer profile available');
         return;
       }
 
@@ -217,7 +143,6 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       
       if (selectedConversationId) {
         // Load messages by conversation ID
-        console.log('Loading messages for conversation:', selectedConversationId);
         fetchedMessages = await getConversationMessages(selectedConversationId);
         // Mark conversation as read
         if (customerProfile?.id) {
@@ -225,7 +150,6 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
         }
       } else if (selectedOrderId) {
         // Load messages by order ID (legacy support)
-        console.log('Loading messages for order:', selectedOrderId);
         fetchedMessages = await getMessages(selectedOrderId);
         // Mark messages as read
         if (customerProfile?.id) {
@@ -291,17 +215,11 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       const now = Date.now();
       const refreshThreshold = 5 * 60 * 1000; // 5 minutes
       
+      // Conversations are kept fresh by the real-time listener; only refresh stale messages
       if (selectedConversationId || selectedOrderId) {
-        // Only refresh messages if they're older than 5 minutes
         if (now - lastRefreshTime.messages > refreshThreshold) {
-          console.log('🔄 Refreshing messages (stale data)');
           await loadMessages();
-        } else {
-          console.log('✅ Messages are fresh, skipping refresh');
         }
-      } else {
-        // 🚫 REMOVED: No need to manually refresh conversations - real-time listener handles this
-        console.log('✅ Conversations refresh handled by real-time listener');
       }
     } catch (error) {
       console.error('Error refreshing:', error);
@@ -311,8 +229,6 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   };
 
   const handleConversationPress = (conversation) => {
-    console.log('🎯 Conversation pressed:', conversation.id);
-    
     // Update the selected conversation state
     setSelectedConversationId(conversation.id);
     setSelectedOrderId(conversation.orderId);
@@ -338,8 +254,6 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       />
     );
   };
-
-
 
   const renderConversationItem = ({ item: conversation }) => {
     if (!customerProfile?.id) {
@@ -390,7 +304,6 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
           <Text style={[styles.lastMessage, hasUnread && styles.unreadLastMessage]} numberOfLines={1}>
             {conversation.lastMessage || 'No messages yet'}
           </Text>
-          
 
         </View>
       </TouchableOpacity>
@@ -398,7 +311,6 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
   };
 
   if (loading) {
-    console.log('Rendering loading state...');
     return (
       <View style={styles.loadingContainer}>
         <Text style={styles.loadingText}>Loading...</Text>
@@ -455,17 +367,12 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       // Find the conversation to get participant info
       const conversation = conversations.find(c => c.id === selectedConversationId);
       if (conversation) {
-        console.log('🔍 Customer profile ID:', customerProfile.id);
-        console.log('🔍 Driver ID:', conversation.driverId);
-        
         const otherParticipant = {
           name: conversation.driverName,
           email: conversation.driverEmail
         };
         
-        console.log('🔍 Other participant:', otherParticipant);
         const conversationName = `${otherParticipant.name || 'Driver'}`;
-        console.log('🔍 Final conversation name:', conversationName);
         return conversationName;
       }
     }
@@ -493,28 +400,17 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
     }
     
     // Debug: log what we have
-    console.log('🔍 Getting conversation name:', {
-      selectedConversationId,
-      conversationsCount: conversations.length,
-      routeParams: route?.params
-    });
     
     if (selectedConversationId) {
       const conversation = conversations.find(c => c.id === selectedConversationId);
-      console.log('🔍 Found conversation:', conversation);
       
       if (conversation) {
-        console.log('🔍 Customer profile ID:', customerProfile.id);
-        console.log('🔍 Driver ID:', conversation.driverId);
-        
         const otherParticipant = {
           name: conversation.driverName,
           email: conversation.driverEmail
         };
         
-        console.log('🔍 Other participant:', otherParticipant);
         const conversationName = `${otherParticipant.name || 'Driver'}`;
-        console.log('🔍 Final conversation name:', conversationName);
         return conversationName;
       }
     }
@@ -535,7 +431,6 @@ export default function MessagingScreen({ navigation, route, onUnreadCountChange
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
-      {console.log('🎯 Rendering conversation view with:', { selectedConversationId, selectedOrderId, messagesLength: messages.length })}
       {/* Conversation Header */}
       <View style={styles.pageHeader}>
         <TouchableOpacity 

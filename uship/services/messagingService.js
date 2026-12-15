@@ -7,93 +7,8 @@ import {
   updateDoc, 
   query, 
   where,
-  orderBy,
   onSnapshot
 } from 'firebase/firestore';
-
-
-
-
-
-/**
- * Get all conversations for a user with unread counts
- * @param {string} userId - User ID
- * @returns {Promise<Array>} Array of conversations with unread counts
- */
-export const getUserConversations = async (userId) => {
-  try {
-    console.log('Fetching conversations for customer: [REDACTED]');
-    const conversationsRef = collection(db, 'conversations');
-    
-    // Query conversations where user is the customer
-    const q = query(
-      conversationsRef,
-      where('customerId', '==', userId)
-    );
-    
-    // Execute query
-    const snapshot = await getDocs(q);
-    
-    // Process results
-    const conversations = [];
-    snapshot.forEach((doc) => {
-      const data = doc.data();
-      conversations.push({
-        id: doc.id,
-        ...data,
-        customerName: data.customerName || 'Unknown Customer',
-        driverName: data.driverName || 'Unknown Driver'
-      });
-    });
-
-    console.log('Found conversations:', conversations.length);
-
-    // Calculate unread counts for each conversation
-    const conversationsWithUnread = await Promise.all(
-      conversations.map(async (conversation) => {
-        try {
-          const unreadCount = await getUnreadMessageCount(conversation.id, userId);
-          return {
-            ...conversation,
-            unreadCount
-          };
-        } catch (error) {
-          console.error('Error getting unread count for conversation:', conversation.id, error);
-          return {
-            ...conversation,
-            unreadCount: 0
-          };
-        }
-      })
-    );
-
-    // Sort by last message time
-    conversationsWithUnread.sort((a, b) => {
-      const dateA = a.lastMessageAt?.toDate ? a.lastMessageAt.toDate() : new Date(a.lastMessageAt || 0);
-      const dateB = b.lastMessageAt?.toDate ? b.lastMessageAt.toDate() : new Date(b.lastMessageAt || 0);
-      return dateB - dateA;
-    });
-
-    // Keep only one conversation per unique user (most recent one)
-    const uniqueConversations = [];
-    const seenUsers = new Set();
-    
-    conversationsWithUnread.forEach((conversation) => {
-      const otherUserId = conversation.driverId;
-      
-      if (!seenUsers.has(otherUserId)) {
-        seenUsers.add(otherUserId);
-        uniqueConversations.push(conversation);
-      }
-    });
-
-    console.log('Returning unique conversations:', uniqueConversations.length);
-    return uniqueConversations;
-  } catch (error) {
-    console.error('Error loading conversations:', error);
-    throw error;
-  }
-};
 
 /**
  * Get messages for a conversation
@@ -139,7 +54,6 @@ export const getConversationMessages = async (conversationId) => {
  */
 export const getMessages = async (orderId) => {
   try {
-    console.log('🔍 Getting messages for order:', orderId);
     const messagesRef = collection(db, 'messages');
     const q = query(
       messagesRef,
@@ -147,7 +61,6 @@ export const getMessages = async (orderId) => {
     );
 
     const querySnapshot = await getDocs(q);
-    console.log('🔍 Found', querySnapshot.size, 'messages for order');
     
     const messages = [];
     querySnapshot.forEach((doc) => {
@@ -165,7 +78,6 @@ export const getMessages = async (orderId) => {
       return dateA - dateB;
     });
 
-    console.log('✅ Returning', messages.length, 'messages sorted by creation date');
     return messages;
   } catch (error) {
     console.error('Error loading messages for order:', error);
@@ -181,7 +93,6 @@ export const getMessages = async (orderId) => {
  */
 export const markMessagesAsRead = async (orderId, userId) => {
   try {
-    console.log('📖 Marking messages as read for order: [REDACTED], user: [REDACTED]');
     const messagesRef = collection(db, 'messages');
     const q = query(
       messagesRef,
@@ -190,7 +101,6 @@ export const markMessagesAsRead = async (orderId, userId) => {
     );
 
     const querySnapshot = await getDocs(q);
-    console.log('📖 Found', querySnapshot.size, 'messages to mark as read');
     
     const updatePromises = [];
     querySnapshot.forEach((doc) => {
@@ -208,7 +118,6 @@ export const markMessagesAsRead = async (orderId, userId) => {
     });
 
     await Promise.all(updatePromises);
-    console.log('✅ Marked', updatePromises.length, 'messages as read');
   } catch (error) {
     console.error('Error marking messages as read:', error);
     // Don't throw error for read receipts - it's not critical
@@ -324,24 +233,6 @@ export const createOrFindConversation = async (customerId, driverId, customerInf
 };
 
 /**
- * Update message status (for negotiations)
- * @param {string} messageId - Message ID
- * @param {string} status - New status
- * @returns {Promise<void>}
- */
-export const updateMessageStatus = async (messageId, status) => {
-  try {
-    const messageRef = doc(db, 'messages', messageId);
-    await updateDoc(messageRef, {
-      'negotiationData.status': status
-    });
-  } catch (error) {
-    console.error('Error updating message status:', error);
-    throw error;
-  }
-};
-
-/**
  * Send a complete message with conversation update
  * @param {Object} messageData - Message data
  * @param {string} conversationId - Conversation ID
@@ -362,47 +253,6 @@ export const sendCompleteMessage = async (messageData, conversationId) => {
     return messageId;
   } catch (error) {
     console.error('Error sending complete message:', error);
-    throw error;
-  }
-};
-
-/**
- * Create conversation for an order between customer and driver
- * @param {string} orderId - Order ID
- * @param {Object} customer - Customer info
- * @param {Object} driver - Driver info
- * @returns {Promise<string>} Conversation ID
- */
-export const createConversationForOrder = async (orderId, customer, driver) => {
-  try {
-    // Check if conversation already exists between these two users
-    const existingConversationId = await createOrFindConversation(
-      customer.userId, 
-      driver.driverId, 
-      {
-        fullName: customer.fullName,
-        email: customer.userEmail
-      },
-      {
-        fullName: driver.driverName,
-        email: driver.driverEmail
-      },
-      orderId
-    );
-
-    // Add initial message from the driver who accepted
-    const messageData = {
-      conversationId: existingConversationId,
-      senderId: driver.driverId,
-      senderName: driver.driverName,
-      message: `Hi! I've accepted your delivery order and will handle the pickup from ${customer.pickupAddress} to ${customer.destinationAddress}. Let me know when you're ready!`,
-    };
-
-    await sendCompleteMessage(messageData, existingConversationId);
-
-    return existingConversationId;
-  } catch (error) {
-    console.error('Error creating conversation:', error);
     throw error;
   }
 };
@@ -477,7 +327,6 @@ export const markConversationAsRead = async (conversationId, userId) => {
     });
 
     await Promise.all(updatePromises);
-    console.log(`Marked ${updatePromises.length} messages as read for user [REDACTED] in conversation [REDACTED]`);
   } catch (error) {
     console.error('Error marking conversation as read:', error);
     throw error;
@@ -494,8 +343,6 @@ export const markConversationAsRead = async (conversationId, userId) => {
  */
 export const subscribeToConversations = (userId, callback) => {
   try {
-    console.log('🔴 Setting up LIVE unread count conversations listener for user:', userId);
-    
     const conversationsRef = collection(db, 'conversations');
     const messagesRef = collection(db, 'messages');
     
@@ -505,7 +352,7 @@ export const subscribeToConversations = (userId, callback) => {
       where('customerId', '==', userId)
     );
     
-    // 🆕 Set up real-time messages listener for user's conversations to track unread counts
+    // Set up real-time messages listener for user's conversations to track unread counts
     // First try to query by participantIds, fallback to broader query if that field doesn't exist
     let messagesUnsubscribe;
     
@@ -519,17 +366,14 @@ export const subscribeToConversations = (userId, callback) => {
       messagesUnsubscribe = onSnapshot(
         userMessagesQuery,
         (messagesSnapshot) => {
-          console.log('🎯 Using targeted messages query, found:', messagesSnapshot.docs.length, 'messages');
           processConversationsWithUnreadCounts(userId, q, messagesSnapshot, callback);
         }
       );
     } catch (error) {
-      console.log('⚠️ Targeted query failed, falling back to broader query:', error.message);
       // Fallback to broader query if participantIds field doesn't exist
       messagesUnsubscribe = onSnapshot(
         query(messagesRef),
         (messagesSnapshot) => {
-          console.log('🔄 Using broader messages query, found:', messagesSnapshot.docs.length, 'messages');
           processConversationsWithUnreadCounts(userId, q, messagesSnapshot, callback);
         }
       );
@@ -551,7 +395,7 @@ export const subscribeToConversations = (userId, callback) => {
   }
 };
 
-// 🆕 Helper function to process conversations with real-time unread counts
+// Helper function to process conversations with real-time unread counts
 const processConversationsWithUnreadCounts = async (userId, q, messagesSnapshot, callback) => {
   try {
     // Get conversations from query
@@ -562,56 +406,36 @@ const processConversationsWithUnreadCounts = async (userId, q, messagesSnapshot,
       ...doc.data()
     }));
     
-    // 🆕 Calculate unread counts efficiently using messages snapshot if available
+    // Calculate unread counts efficiently using messages snapshot if available
     const conversationsWithUnreadPromises = allConversations.map(async (conversation) => {
       let unreadCount = 0;
       
       if (messagesSnapshot) {
         // Use the real-time messages snapshot to count unread messages
-        console.log('🔍 Processing conversation:', conversation.id, 'with messages snapshot:', messagesSnapshot.docs.length);
         
         messagesSnapshot.docs.forEach(doc => {
           const message = doc.data();
-          console.log('🔍 Message:', {
-            id: doc.id,
-            conversationId: message.conversationId,
-            orderId: message.orderId,
-            senderId: message.senderId,
-            readBy: message.readBy,
-            conversationMatch: message.conversationId === conversation.id,
-            orderMatch: message.orderId === conversation.orderId
-          });
           
           // Check if message belongs to this conversation
           if (message.conversationId === conversation.id || message.orderId === conversation.orderId) {
             const isReadByCurrentUser = message.readBy && message.readBy[userId] === true;
             const isSentByCurrentUser = message.senderId === userId;
-            
-            console.log('🔍 Message matches conversation:', {
-              isReadByCurrentUser,
-              isSentByCurrentUser,
-              willCountAsUnread: !isSentByCurrentUser && !isReadByCurrentUser
-            });
-            
+
             if (!isSentByCurrentUser && !isReadByCurrentUser) {
               unreadCount++;
-              console.log('🔍 Incremented unread count for message:', doc.id);
             }
           }
         });
         
-        console.log('🔍 Final unread count for conversation:', conversation.id, ':', unreadCount);
       }
       
-      // 🆕 FALLBACK: If real-time method fails, use the old working method
+      // Fallback: If real-time method fails, use the old working method
       if (unreadCount === 0) {
         try {
-          console.log('🔄 Real-time unread count is 0, falling back to old method for conversation:', conversation.id);
           const fallbackUnreadCount = await getUnreadMessageCount(conversation.id, userId);
-          console.log('🔄 Fallback unread count for conversation:', conversation.id, ':', fallbackUnreadCount);
           unreadCount = fallbackUnreadCount;
         } catch (error) {
-          console.log('⚠️ Fallback method also failed for conversation:', conversation.id, error.message);
+          console.warn('Fallback unread count failed for conversation:', error.message);
         }
       }
       
@@ -643,9 +467,7 @@ const processConversationsWithUnreadCounts = async (userId, q, messagesSnapshot,
         uniqueConversations.push(conversation);
       }
     });
-    
 
-    
     callback(uniqueConversations);
   } catch (error) {
     console.error('Error processing conversations with unread counts:', error);
@@ -661,8 +483,6 @@ const processConversationsWithUnreadCounts = async (userId, q, messagesSnapshot,
  */
 export const subscribeToMessages = (conversationId, callback) => {
   try {
-    console.log('🔴 Setting up real-time messages listener for conversation:', conversationId);
-    
     const messagesRef = collection(db, 'messages');
     const q = query(
       messagesRef,
@@ -691,5 +511,3 @@ export const subscribeToMessages = (conversationId, callback) => {
     return () => {}; // Return empty function if setup fails
   }
 };
-
- 
