@@ -38,7 +38,7 @@ export const createStripeCustomer = async (customerData) => {
   }
 };
 
-export const addPaymentMethod = async (customerId, cardForm) => {
+export const addPaymentMethod = async (customerId, cardForm, billingName) => {
   if (!useFunctions) {
     throw new Error('Cloud Functions are required for payment operations. Please ensure they are deployed and accessible.');
   }
@@ -60,7 +60,7 @@ export const addPaymentMethod = async (customerId, cardForm) => {
         paymentMethodType: 'Card',
         paymentMethodData: {
           billingDetails: {
-            name: 'Test User', // You can get this from user profile
+            ...(billingName ? { name: billingName } : {}),
           },
         },
       }

@@ -14,8 +14,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { getCustomerPaymentMethods, addPaymentMethod } from '../services/paymentService';
 import { CardField } from '@stripe/stripe-react-native';
+import { useAuth } from '../context/AuthContext';
 
 const PaymentMethodsModal = ({ visible, onClose, onOpen, customerId, onSelectPaymentMethod }) => {
+  const { customerProfile } = useAuth();
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(null);
@@ -82,7 +84,7 @@ const PaymentMethodsModal = ({ visible, onClose, onOpen, customerId, onSelectPay
       setAddingCard(true);
       
       // Add payment method using SetupIntent (secure)
-      const result = await addPaymentMethod(customerId, cardForm);
+      const result = await addPaymentMethod(customerId, cardForm, customerProfile?.fullName);
       
       if (result.success) {
         // Reload payment methods

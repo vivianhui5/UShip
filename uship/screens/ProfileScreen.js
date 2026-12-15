@@ -267,7 +267,7 @@ export default function ProfileScreen() {
       }
       
       // Add payment method using SetupIntent (secure)
-      const result = await addPaymentMethod(stripeCustomerId, cardForm);
+      const result = await addPaymentMethod(stripeCustomerId, cardForm, customerProfile?.fullName);
       
       if (result.success) {
         // Reload payment methods
