@@ -11,20 +11,10 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
   const safeCompact = Boolean(compact);
   const mapRef = React.useRef(null);
   
-  // Early return if invalid props
-  if (!safeOrderId) {
-    return (
-      <View style={[safeCompact ? styles.compactContainer : styles.container, styles.errorContainer]}>
-        <Text style={styles.errorText}>{"Invalid order ID"}</Text>
-      </View>
-    );
-  }
-  
   const [driverLocation, setDriverLocation] = useState(null);
   const [lastUpdate, setLastUpdate] = useState(null);
   const [eta, setEta] = useState(null);
   const [error, setError] = useState(null);
-  const [isMounted, setIsMounted] = useState(true);
   const [subscriptionActive, setSubscriptionActive] = useState(false);
 
   useEffect(() => {
@@ -32,8 +22,9 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
       return;
     }
 
+    let isMounted = true;
     setSubscriptionActive(true);
-    
+
     const unsubscribe = subscribeToDriverLocation(safeOrderId, async (location) => {
       if (!isMounted) return;
       
@@ -96,12 +87,13 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
 
     // Cleanup function
     return () => {
+      isMounted = false;
       setSubscriptionActive(false);
       if (unsubscribe) {
         unsubscribe();
       }
     };
-  }, [safeOrderId, destinationCoords, isMounted]);
+  }, [safeOrderId, destinationCoords]);
 
   const formatETA = (minutes) => {
     if (!minutes || typeof minutes !== 'number' || isNaN(minutes) || minutes <= 0) {
@@ -190,6 +182,15 @@ export default function LiveLocationTracker({ orderId, destinationCoords, onClos
     return diffInMinutes > 10;
   };
 
+  // Invalid props (checked after all hooks so hook order never changes)
+  if (!safeOrderId) {
+    return (
+      <View style={[safeCompact ? styles.compactContainer : styles.container, styles.errorContainer]}>
+        <Text style={styles.errorText}>{"Invalid order ID"}</Text>
+      </View>
+    );
+  }
+  
   if (error) {
     return (
       <View style={[safeCompact ? styles.compactContainer : styles.container, styles.errorContainer]}>
