@@ -11,8 +11,8 @@ A React Native app for requesting package pickups and deliveries. Drivers use th
 ## Stack
 
 - React Native with Expo
-- Firebase Auth, Firestore, Storage and Cloud Functions
-- Stripe, Shippo, Google Maps and Places
+- Firebase Auth, Firestore and Cloud Functions
+- Stripe, Google Maps and Places
 
 ## Run locally
 
