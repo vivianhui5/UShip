@@ -325,10 +325,6 @@ exports.searchAddressesWithCoordsV2 = functions.https.onRequest(async (req, res)
           `country: ${country}, ` +
           `maxResults: ${maxResults}`,
       );
-      logger.info(
-          `Using API key: ${apiKey ?
-            "API key loaded" : "API key missing"}`,
-      );
 
       // Step 1: Get autocomplete predictions
       const autocompleteUrl =

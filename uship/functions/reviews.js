@@ -230,19 +230,12 @@ exports.submitDriverReview = functions.https.onRequest(async (req, res) => {
 exports.getDriverReviews = functions.https.onRequest(async (req, res) => {
   return corsHandler(req, res, async () => {
     try {
-      logger.info("🚀 getDriverReviews function called");
-
       await verifyAuthToken(req);
-      logger.info("✅ Auth token verified");
 
       const {driverId, limit = 10, offset = 0} = req.query;
-      logger.info(
-          `📋 Query params: driverId=${driverId}, ` +
-          `limit=${limit}, offset=${offset}`,
-      );
 
       if (!driverId) {
-        logger.error("❌ No driverId provided");
+        logger.error("No driverId provided");
         return res.status(400).json({
           error: "driverId is required",
         });
@@ -252,17 +245,15 @@ exports.getDriverReviews = functions.https.onRequest(async (req, res) => {
       const offsetNum = parseInt(offset);
 
       if (limitNum > 50) {
-        logger.error("❌ Limit too high:", limitNum);
+        logger.error("Limit too high:", limitNum);
         return res.status(400).json({
           error: "Limit cannot exceed 50",
         });
       }
 
       const db = admin.firestore();
-      logger.info("✅ Firestore initialized");
 
       // Get reviews for the driver
-      logger.info("🔍 Querying reviews collection...");
       let query = db
           .collection("reviews")
           .where("driverId", "==", driverId)
@@ -273,9 +264,8 @@ exports.getDriverReviews = functions.https.onRequest(async (req, res) => {
         query = query.offset(offsetNum);
       }
 
-      logger.info("📊 Executing Firestore query...");
       const reviewsSnapshot = await query.get();
-      logger.info(`✅ Found ${reviewsSnapshot.docs.length} reviews`);
+      logger.info(`Found ${reviewsSnapshot.docs.length} reviews`);
       const reviews = [];
 
       // Process reviews without customer data first to ensure
@@ -339,11 +329,6 @@ exports.getDriverReviews = functions.https.onRequest(async (req, res) => {
           hasMore: reviews.length === limitNum, // Simple pagination check
         },
       };
-
-      logger.info("📤 Sending response:", {
-        reviewCount: reviews.length,
-        driverStats: responseData.stats,
-      });
 
       res.json(responseData);
     } catch (error) {

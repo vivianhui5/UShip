@@ -355,8 +355,6 @@ exports.cancelOrder = functions.https.onRequest(async (req, res) => {
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      console.log(`✅ Order ${orderId} status updated to cancelled`);
-
       res.json({success: true, message: "Order cancelled successfully"});
     } catch (error) {
       logger.error("Error cancelling order:", error);

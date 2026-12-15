@@ -82,8 +82,6 @@ exports.createStripeCustomer = functions.https.onRequest(async (req, res) => {
         return res.status(400).json({error: "Valid full name is required"});
       }
 
-      logger.info("Creating Stripe customer for user:", user.uid);
-
       const stripe = getStripeClient();
       if (!stripe) {
         return res.status(500).json({error: "Stripe not configured"});
@@ -208,16 +206,10 @@ exports.addPaymentMethod = functions.https.onRequest(async (req, res) => {
       }
 
       // Attach the payment method to the customer
-      logger.info("Attaching payment method to customer:", paymentMethodId);
       const paymentMethod = await stripe.paymentMethods.attach(
           paymentMethodId,
           {customer: customerData.stripeCustomerId},
       );
-
-      logger.info("Payment method attached to customer:", {
-        id: paymentMethod.id,
-        customer: paymentMethod.customer,
-      });
 
       res.json({paymentMethod});
     } catch (error) {
@@ -246,18 +238,10 @@ exports.createSetupIntent = functions.https.onRequest(async (req, res) => {
       }
 
       // Create SetupIntent for the customer
-      logger.info("Creating SetupIntent for customer:",
-          customerData.stripeCustomerId);
       const setupIntent = await stripe.setupIntents.create({
         customer: customerData.stripeCustomerId,
         usage: "off_session",
         payment_method_types: ["card"],
-      });
-
-      logger.info("SetupIntent created:", {
-        id: setupIntent.id,
-        client_secret: setupIntent.client_secret,
-        customer: setupIntent.customer,
       });
 
       res.json({
@@ -354,11 +338,6 @@ exports.setDefaultPaymentMethod = functions.https.onRequest(async (req, res) => 
 
       await stripe.customers.update(customerData.stripeCustomerId, updateData);
 
-      if (paymentMethodId) {
-        logger.info("Default payment method set:", paymentMethodId);
-      } else {
-        logger.info("Default payment method removed");
-      }
       res.json({success: true});
     } catch (error) {
       logger.error("Error setting default payment method:", error);
@@ -453,7 +432,6 @@ exports.sendVerificationCode = functions.https.onRequest(async (req, res) => {
         let emailSent = false;
 
         try {
-          logger.info("Attempting to send email via Gmail with updated config...");
           const nodemailer = require("nodemailer");
           const transporter = nodemailer.createTransport({
             service: "gmail",
@@ -471,20 +449,18 @@ exports.sendVerificationCode = functions.https.onRequest(async (req, res) => {
 
           await transporter.sendMail(gmailMailOptions);
           emailSent = true;
-          logger.info("✅ Email sent successfully via Gmail");
+          logger.info("Email sent successfully via Gmail");
         } catch (gmailError) {
-          logger.error("❌ Gmail error:", gmailError);
-          logger.error("❌ Gmail error details:", {
+          logger.error("Gmail error:", gmailError);
+          logger.error("Gmail error details:", {
             message: gmailError.message,
             code: gmailError.code,
             response: gmailError.response || "No response",
           });
         }
 
-        // Fallback: log the code for development/testing
         if (!emailSent) {
-          logger.info(`📧 Verification code for ${email}: ${verificationCode}`);
-          logger.warn("⚠️ No email service configured or all services failed. Code logged above for testing purposes.");
+          logger.warn("No email service configured or all services failed.");
         }
 
         logger.info("Verification email sent successfully to:", email);
@@ -510,19 +486,13 @@ exports.verifyEmailCode = functions.https.onRequest(async (req, res) => {
     try {
       const {email, code} = req.body;
 
-      // Debug logging
-      logger.info("Received verification request:", {email, code, codeType: typeof code, codeLength: code ? code.length : "undefined"});
-
       // Input validation
       if (!email || typeof email !== "string" || !email.includes("@")) {
         return res.status(400).json({error: "Valid email is required"});
       }
       if (!code || typeof code !== "string" || code.length !== 6) {
-        logger.error("Code validation failed:", {code, codeType: typeof code, codeLength: code ? code.length : "undefined"});
         return res.status(400).json({error: "Valid 6-digit code is required"});
       }
-
-      logger.info("Verifying code for:", email);
 
       // Get the verification record
       const verificationRef = db.collection("emailVerifications").doc(email);
