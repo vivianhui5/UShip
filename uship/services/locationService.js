@@ -69,16 +69,16 @@ export const getEstimatedArrivalTime = async (driverLocation, destinationCoords)
     destinationCoords.longitude
   );
   
-  // Use more realistic city driving speed (25 mph average including stops)
-  const averageSpeedKmh = 40; // 25 mph = ~40 km/h
-  const timeInHours = distance / averageSpeedKmh;
+  // calculateDistance returns miles; assume 25 mph average city driving
+  const averageSpeedMph = 25;
+  const timeInHours = distance / averageSpeedMph;
   const timeInMinutes = Math.round(timeInHours * 60);
   
   const eta = new Date();
   eta.setMinutes(eta.getMinutes() + timeInMinutes);
   
   const result = {
-    distance: distance * 0.621371, // Convert km to miles for consistency
+    distance, // miles
     estimatedMinutes: timeInMinutes,
     estimatedArrival: eta,
     isRealRoute: false // Flag to indicate this is estimated
