@@ -1,19 +1,17 @@
 import { auth } from '../config/firebase';
 
-// Get the Firebase Functions URL - updated with the deployed URL
-let FUNCTIONS_BASE_URL = 'https://us-central1-uship-4a210.cloudfunctions.net';
+// Base URL of the deployed Firebase Cloud Functions
+const FUNCTIONS_BASE_URL = 'https://us-central1-uship-4a210.cloudfunctions.net';
 
 // Helper function to get auth token
 const getAuthToken = async () => {
   const user = auth.currentUser;
   if (!user) {
-    console.error('Auth state:', { currentUser: !!user, uid: user?.uid });
     throw new Error('User not authenticated');
   }
   
   try {
     const token = await user.getIdToken();
-    console.log('Auth token obtained successfully, length:', token.length);
     return token;
   } catch (error) {
     console.error('Error getting auth token:', error);
@@ -58,10 +56,6 @@ export const createStripeCustomer = async (customerData) => {
   return await callFunction('createStripeCustomer', { customerData });
 };
 
-export const createPaymentIntent = async (amount, orderId, paymentMethodId = null) => {
-  return await callFunction('createPaymentIntent', { amount, orderId, paymentMethodId });
-};
-
 export const createSetupIntent = async () => {
   return await callFunction('createSetupIntent', {});
 };
@@ -86,40 +80,18 @@ export const deletePaymentMethod = async (paymentMethodId) => {
   return await callFunction('deletePaymentMethod', { paymentMethodId });
 };
 
-export const processDeliveryPayment = async (orderId, paymentMethodId, amount) => {
-  return await callFunction('processOrderPayment', { orderId, paymentMethodId, amount });
-};
-
-
-
 // ===== ORDER MANAGEMENT FUNCTIONS =====
 
 export const createOrder = async (orderData) => {
   return await callFunction('createOrder', orderData);
 };
 
-export const getAllOrders = async () => {
-  return await callFunction('getAllOrders', {}, 'GET');
-};
-
 export const getUserOrders = async () => {
   return await callFunction('getUserOrders', {}, 'GET');
 };
 
-export const updateOrderStatus = async (orderId, status, updates = {}) => {
-  return await callFunction('updateOrderStatus', { orderId, status, updates });
-};
-
-export const assignDriverToOrder = async (orderId, driverInfo) => {
-  return await callFunction('assignDriverToOrder', { orderId, driverInfo });
-};
-
 export const cancelOrder = async (orderId) => {
   return await callFunction('cancelOrder', { orderId });
-};
-
-export const chargeCustomerForOrder = async (orderId, paymentMethodId, amount) => {
-  return await callFunction('processOrderPayment', { orderId, paymentMethodId, amount });
 };
 
 // ===== GOOGLE MAPS FUNCTIONS =====
@@ -153,17 +125,4 @@ export const testFunctionsConnection = async () => {
   }
 };
 
-// Get the functions URL for local development
-export const getFunctionsUrl = () => {
-  if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    // For local development, use the emulator
-    return 'http://localhost:5001/uship-4a210/us-central1';
-  }
-  return FUNCTIONS_BASE_URL;
-};
-
 // Update the base URL (useful for switching between local and production)
-export const setFunctionsBaseUrl = (url) => {
-  FUNCTIONS_BASE_URL = url;
-  console.log(`🔧 Firebase Functions URL updated to: ${url}`);
-};

@@ -44,12 +44,7 @@ export default {
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.ACCESS_BACKGROUND_LOCATION"
-      ],
-      config: {
-        googleMaps: {
-          // apiKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions
-        }
-      }
+      ]
     },
     web: {
       favicon: "./assets/favicon.png"
@@ -78,10 +73,8 @@ export default {
       eas: {
         projectId: "eac9f388-0982-48b6-9c98-db07de373812"
       },
-      // Expose environment variables to the app
-      // googlePlacesApiKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions
+      // Google Maps and Stripe secret keys live in Cloud Functions, not in the app
       stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
-      // stripeSecretKey: REMOVED_FOR_SECURITY - Now handled in Firebase Functions
     }
   }
 };
