@@ -123,8 +123,8 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
       // After email validation, request verification code
       handleRequestVerificationCode();
     } else if (currentStep === 4 && validateStep4()) {
-      // After verification code validation, create profile
-      handleCreateProfile();
+      // After verification code validation, create the account
+      handleVerifyCode();
     }
   };
 
@@ -175,7 +175,7 @@ const ProfileCreationScreen = ({ onBackToLogin }) => {
     }
   };
 
-    const handleVerifyCode = async () => {
+  const handleVerifyCode = async () => {
     const code = verificationCode.join('');
     if (code.length !== 6) {
       Alert.alert('Error', 'Please enter the complete 6-digit code');
